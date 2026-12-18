@@ -1,105 +1,110 @@
 "use client";
 
-import { ChefHat, LayoutDashboard, LogOut } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ROLE_LABELS } from "@caterpro/shared";
+import { useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
+import { Logo } from "@/components/brand/logo";
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("");
-}
+const NAV_LINKS = [
+  { label: "Home", href: "/" },
+  { label: "Catering Services", href: "/#packages" },
+  { label: "About Us", href: "/#why-choose" },
+  { label: "Contact", href: "/#contact" },
+] as const;
 
-export function Navbar() {
-  const { status, user, signOut } = useAuth();
-  const router = useRouter();
+const linkClass =
+  "font-heading text-[16px] font-semibold text-[#111111] transition-colors hover:text-[#509101]";
 
-  async function handleSignOut() {
-    await signOut();
-    router.replace("/");
-    router.refresh();
+const primaryPill =
+  "rounded-full bg-[#050505] px-[18px] py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-white transition-colors hover:bg-[#1f1f1f]";
+
+/** Login/Register pills for guests, Dashboard pill for signed-in users. */
+function AuthActions({ onNavigate }: { onNavigate?: () => void }) {
+  const { status } = useAuth();
+
+  if (status === "loading") {
+    // Reserve the final width so the bar does not jump when the session resolves.
+    return <span className="inline-block h-10 w-[172px]" aria-hidden="true" />;
+  }
+
+  if (status === "authenticated") {
+    return (
+      <Link href="/dashboard" onClick={onNavigate} className={primaryPill}>
+        Dashboard
+      </Link>
+    );
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <ChefHat className="size-4" aria-hidden="true" />
-          </span>
-          CaterPro
-        </Link>
+    <>
+      <Link
+        href="/login"
+        onClick={onNavigate}
+        className="rounded-full border border-[#eaeaea] bg-white px-[18px] py-[9px] font-heading text-[14px] font-semibold leading-[1.4] text-[#050505] transition-colors hover:bg-[#f5f5f5]"
+      >
+        Login
+      </Link>
+      <Link href="/register" onClick={onNavigate} className={primaryPill}>
+        Register
+      </Link>
+    </>
+  );
+}
 
-        <nav className="flex items-center gap-2" aria-label="Main">
-          {status === "loading" ? (
-            <Spinner className="text-muted-foreground" />
-          ) : status === "authenticated" && user ? (
-            <>
-              <Button variant="outline" size="sm" asChild>
-                <Link href="/dashboard">
-                  <LayoutDashboard className="size-4" aria-hidden="true" />
-                  Dashboard
-                </Link>
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="rounded-full outline-none ring-ring focus-visible:ring-2"
-                    aria-label="Account menu"
-                  >
-                    <Avatar>
-                      <AvatarFallback>{initials(user.name || user.email)}</AvatarFallback>
-                    </Avatar>
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
-                  <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
-                  <div className="px-2 pb-2">
-                    <Badge variant="outline">{ROLE_LABELS[user.role]}</Badge>
-                  </div>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => router.push("/dashboard")}>
-                    <LayoutDashboard className="size-4" aria-hidden="true" />
-                    Dashboard
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onSelect={() => void handleSignOut()}>
-                    <LogOut className="size-4" aria-hidden="true" />
-                    Sign out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/login">Sign in</Link>
-              </Button>
-              <Button size="sm" asChild>
-                <Link href="/register">Get started</Link>
-              </Button>
-            </>
-          )}
+export function Navbar() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-[#f3f3f3] bg-white">
+      <div className="relative mx-auto flex h-[70px] w-full max-w-[1280px] items-center justify-between px-5 sm:px-8 lg:px-12">
+        <nav className="hidden items-center gap-6 md:flex" aria-label="Main">
+          {NAV_LINKS.map((link) => (
+            <Link key={link.label} href={link.href} className={linkClass}>
+              {link.label}
+            </Link>
+          ))}
         </nav>
+
+        <Logo className="absolute left-1/2 -translate-x-1/2" />
+
+        <div className="flex items-center gap-2">
+          <div className="hidden items-center gap-2.5 md:flex">
+            <AuthActions />
+          </div>
+
+          <button
+            type="button"
+            className="inline-flex size-10 items-center justify-center rounded-full text-[#050505] transition-colors hover:bg-[#f3f3f3] md:hidden"
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          </button>
+        </div>
       </div>
+
+      {open ? (
+        <div className="border-t border-[#f3f3f3] bg-white px-5 py-4 md:hidden">
+          <nav className="flex flex-col gap-3" aria-label="Mobile">
+            {NAV_LINKS.map((link) => (
+              <Link
+                key={link.label}
+                href={link.href}
+                onClick={() => setOpen(false)}
+                className={linkClass}
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <AuthActions onNavigate={() => setOpen(false)} />
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }
