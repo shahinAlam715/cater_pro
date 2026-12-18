@@ -4,14 +4,16 @@ A production-oriented monorepo for a catering service platform with role-based
 access control (Admin, Catering Manager, Customer), built with clean
 architecture and security-first defaults.
 
-**Current status — Milestone 1 code-complete:** monorepo scaffold, Express REST API,
-Better Auth authentication (MongoDB adapter), JWT access tokens, RBAC middleware,
-seed script, and a Next.js web app with login/register and a role-gated
-dashboard. Type-check, lint, unit tests (14), production build, and web runtime
-smoke tests all pass. The 13 DB-dependent integration tests, the seed script,
-and the full end-to-end auth flow remain **pending a local MongoDB** — run
-`npm test` and `npm run seed` once MongoDB is listening on
-`mongodb://127.0.0.1:27017` to complete verification (see
+**Current status — Milestone 1 code-complete + landing UI:** monorepo scaffold,
+Express REST API, Better Auth authentication (MongoDB adapter), JWT access tokens,
+RBAC middleware, seed script, and a Next.js web app. The landing page is rebuilt
+component-by-component under `apps/web/src/components/` to replicate the design in
+`apps/web/public/Home.pdf` (Outfit font, measured spacing/colors — verified against
+the PDF with automated ink-bbox comparison, all elements within ±3 px). Type-check,
+lint, unit tests (14), production build, and web runtime smoke tests all pass. The
+13 DB-dependent integration tests, the seed script, and the full end-to-end auth
+flow remain **pending a local MongoDB** — run `npm test` and `npm run seed` once
+MongoDB is listening on `mongodb://127.0.0.1:27017` to complete verification (see
 [Testing & verification](#testing--verification)).
 
 Packages, bookings, payments, and AI features arrive in later milestones
@@ -46,7 +48,8 @@ cater_pro/
 │       └── src/
 │           ├── proxy.ts      # optimistic route guard (Next 16 "middleware")
 │           ├── lib/          # typed API client, Better Auth client, validation
-│           ├── components/   # auth provider, navbar, form field, ui (shadcn)
+│           ├── components/   # landing UI (anim/, brand/, layout/, home/),
+│           │                 # auth provider, form field, ui (shadcn)
 │           └── app/          # landing, (auth)/login, (auth)/register, dashboard
 ├── packages/
 │   └── shared/               # roles, Zod schemas, API types (single source of truth)
@@ -244,7 +247,9 @@ admin role management, self-role-change guard, and validation errors. They
 
 ## Roadmap
 
-- **Milestone 1 (done)** — scaffold, auth, JWT, RBAC, seed, web shell.
+- **Milestone 1 (done)** — scaffold, auth, JWT, RBAC, seed, web shell, and the
+  design-replicated landing page (hero, featured packages, how it works,
+  categories, why-choose, footer) built from `Home.pdf`.
 - **Milestone 2** — catering packages CRUD (manager-owned), booking requests,
   accept/reject workflow, event status lifecycle.
 - **Milestone 3** — SSLcommerz payments: server-side amount calculation, pay only
@@ -254,6 +259,18 @@ admin role management, self-role-change guard, and validation errors. They
 
 ## Known limitations (milestone 1)
 
+- **Landing page font:** the design PDF embeds a commercial geometric sans; it was
+  identified as metrically closest to **Outfit** (0.8 % height match) and is loaded
+  via `next/font/google`. Glyph widths differ by ~1–1.5 % on some headings (e.g.
+  the 52 px H1 line is ~6 px wider than the design), so the replication is
+  near-exact, not pixel-identical.
+- **Landing images** are relevant Unsplash photos (hero, packages, why-choose)
+  served through `next/image`; the original design's photography is not included
+  in the PDF assets.
+- **Newsletter "Subscribe"** shows an honest “coming soon” toast — no backend
+  endpoint exists yet. Landing nav links are in-page anchors (`/#packages`,
+  `/#why-choose`, `/#contact`); “View Details” / “Become a Partner” lead to
+  `/register`.
 - Dashboard panels are intentional placeholders (“Coming soon”) until their
   modules ship — no mock data is presented as real functionality.
 - No password reset / email verification flow yet (emails are marked verified by

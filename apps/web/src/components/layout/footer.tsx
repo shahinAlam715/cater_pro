@@ -12,7 +12,7 @@ const QUICK_LINKS = [
 ] as const;
 
 const columnHeadingClass =
-  "font-heading text-[16px] font-semibold leading-[1.25] text-white";
+  "font-heading text-[15px] font-semibold leading-none text-white";
 const linkClass =
   "font-heading text-[16px] font-medium leading-[1.25] text-[#cfcfcf] transition-colors hover:text-white";
 
@@ -32,7 +32,7 @@ export function Footer() {
 
         <div>
           <h3 className={columnHeadingClass}>Quick links</h3>
-          <ul className="mt-3 flex flex-col">
+          <ul className="mt-5 flex flex-col">
             {QUICK_LINKS.map((link) => (
               <li key={link.label}>
                 <Link href={link.href} className={linkClass}>
@@ -45,7 +45,7 @@ export function Footer() {
 
         <div>
           <h3 className={columnHeadingClass}>Contact</h3>
-          <ul className="mt-3 flex flex-col">
+          <ul className="mt-5 flex flex-col">
             <li>
               <a href="mailto:hello@caterpro.com" className={linkClass}>
                 hello@caterpro.com
@@ -64,7 +64,7 @@ export function Footer() {
           <button
             type="button"
             onClick={() => toast.info("Newsletter subscription will be available soon.")}
-            className="mt-3 rounded-lg bg-[#509101] px-[18px] py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-white transition-colors hover:bg-[#457f01]"
+            className="mt-4 rounded-lg bg-[#509101] px-[18px] py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-white transition-colors hover:bg-[#457f01]"
           >
             Subscribe
           </button>

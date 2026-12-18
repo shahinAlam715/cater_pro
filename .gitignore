@@ -32,3 +32,6 @@ Thumbs.db
 
 # Misc
 *.local
+
+# Local render/visual-test scratch output
+.imgtest/

@@ -66,8 +66,8 @@ export function FeaturedPackages() {
                   <h3 className="font-heading text-[16px] font-semibold leading-[1.26] text-[#0a0a0a]">
                     {pkg.name}
                   </h3>
-                  <p className="mt-[3px] font-heading text-[14px] font-medium leading-[1.26] text-[#525252]">
-                    <span>{pkg.price}</span> {pkg.meta}
+                  <p className="mt-[3px] font-heading text-[14px] font-medium leading-[1.26] text-[#666666]">
+                    <span className="text-[#5c5c5c]">{pkg.price}</span> {pkg.meta}
                   </p>
                   <Link
                     href="/register"
