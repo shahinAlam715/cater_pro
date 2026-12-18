@@ -4,11 +4,18 @@ A production-oriented monorepo for a catering service platform with role-based
 access control (Admin, Catering Manager, Customer), built with clean
 architecture and security-first defaults.
 
-**Current status — Milestone 1 complete:** monorepo scaffold, Express REST API,
+**Current status — Milestone 1 code-complete:** monorepo scaffold, Express REST API,
 Better Auth authentication (MongoDB adapter), JWT access tokens, RBAC middleware,
 seed script, and a Next.js web app with login/register and a role-gated
-dashboard. Packages, bookings, payments, and AI features arrive in later
-milestones (see [Roadmap](#roadmap)).
+dashboard. Type-check, lint, unit tests (14), production build, and web runtime
+smoke tests all pass. The 13 DB-dependent integration tests, the seed script,
+and the full end-to-end auth flow remain **pending a local MongoDB** — run
+`npm test` and `npm run seed` once MongoDB is listening on
+`mongodb://127.0.0.1:27017` to complete verification (see
+[Testing & verification](#testing--verification)).
+
+Packages, bookings, payments, and AI features arrive in later milestones
+(see [Roadmap](#roadmap)).
 
 ## Tech stack
 
