@@ -2,12 +2,14 @@ import { Router } from "express";
 import { Servicerouter } from "../modules/service/service.route.js";
 import { userRouter } from "../modules/users/users.routes.js";
 import { bookingRouter } from "../modules/bookings/bookings.route.js";
+import { paymentRouter } from "../modules/payments/payments.route.js";
 
 const router = Router()
 
 router.use("/services", Servicerouter)
 router.use("/users", userRouter)
 router.use("/bookings", bookingRouter)
+router.use("/payments", paymentRouter)
 
 
 export default router
