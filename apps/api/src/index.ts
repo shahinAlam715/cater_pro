@@ -2,9 +2,6 @@
 // import { getEnv } from "./config/env.js";
 // import { closeDb, connectDb } from "./lib/db.js";
 // import { logger } from "./lib/logger.js";
-
-import app from "./app.js";
-
 // /**
 //  * API entrypoint: validate env -> connect MongoDB -> start Express
 //  * with graceful shutdown.
@@ -51,6 +48,9 @@ import app from "./app.js";
 //   process.exit(1);
 // });
 
+import app from "./app.js";
+import { connectToMongoDB } from "./config/db.js";
 
-
-app.listen(5000);
+app.listen(5000, ()=>{
+  connectToMongoDB()
+});

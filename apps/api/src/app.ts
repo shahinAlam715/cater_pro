@@ -58,11 +58,11 @@
 
 
 import express, { type Express, type Request, type Response } from 'express';
-import { Servicerouter } from './modules/service/service.route.js';
+import router from './route/server.js';
 
 const app: Express = express();
 
-app.use('/services', Servicerouter);
+app.use('/api/v1', router);
 
 app.get('/', (req: Request, res: Response) => {
   res.send('Hello World!');

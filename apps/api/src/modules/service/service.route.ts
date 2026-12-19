@@ -1,9 +1,8 @@
-import express, { type Request, type Response } from 'express';
+import { Router } from "express";
+import servicesControler from "./services.controler.js";
 
-export const Servicerouter = express.Router({ caseSensitive: true, strict: true });
+export const Servicerouter = Router()
 
-Servicerouter.get('/', (req: Request, res: Response) => {
-  res.send('all service is avialble here');
-});
+Servicerouter.get('/', servicesControler.getAllservices);
 
 // mount the router on an app
