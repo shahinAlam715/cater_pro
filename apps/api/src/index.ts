@@ -1,50 +1,56 @@
-import { createApp } from "./app.js";
-import { getEnv } from "./config/env.js";
-import { closeDb, connectDb } from "./lib/db.js";
-import { logger } from "./lib/logger.js";
+// import { createApp } from "./app.js";
+// import { getEnv } from "./config/env.js";
+// import { closeDb, connectDb } from "./lib/db.js";
+// import { logger } from "./lib/logger.js";
 
-/**
- * API entrypoint: validate env -> connect MongoDB -> start Express
- * with graceful shutdown.
- */
-async function main(): Promise<void> {
-  const env = getEnv();
-  logger.info(`Connecting to MongoDB…`);
-  await connectDb();
-  logger.info("MongoDB connected.");
+import app from "./app.js";
 
-  const app = createApp();
+// /**
+//  * API entrypoint: validate env -> connect MongoDB -> start Express
+//  * with graceful shutdown.
+//  */
+// async function main(): Promise<void> {
+//   const env = getEnv();
+//   logger.info(`Connecting to MongoDB…`);
+//   await connectDb();
+//   logger.info("MongoDB connected.");
 
-  const server = app.listen(env.PORT, () => {
-    logger.info(`CaterPro API listening on http://localhost:${env.PORT}`);
-    logger.info(`Health check: http://localhost:${env.PORT}/api/health`);
-  });
+//   const app = createApp();
 
-  let shuttingDown = false;
-  const shutdown = (signal: string): void => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    logger.info(`${signal} received — shutting down…`);
+//   const server = app.listen(env.PORT, () => {
+//     logger.info(`CaterPro API listening on http://localhost:${env.PORT}`);
+//     logger.info(`Health check: http://localhost:${env.PORT}/api/health`);
+//   });
 
-    const forceExit = setTimeout(() => {
-      logger.error("Forced shutdown after 10s grace period.");
-      process.exit(1);
-    }, 10_000);
-    forceExit.unref();
+//   let shuttingDown = false;
+//   const shutdown = (signal: string): void => {
+//     if (shuttingDown) return;
+//     shuttingDown = true;
+//     logger.info(`${signal} received — shutting down…`);
 
-    server.close(() => {
-      void closeDb().finally(() => {
-        logger.info("Shutdown complete.");
-        process.exit(0);
-      });
-    });
-  };
+//     const forceExit = setTimeout(() => {
+//       logger.error("Forced shutdown after 10s grace period.");
+//       process.exit(1);
+//     }, 10_000);
+//     forceExit.unref();
 
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-}
+//     server.close(() => {
+//       void closeDb().finally(() => {
+//         logger.info("Shutdown complete.");
+//         process.exit(0);
+//       });
+//     });
+//   };
 
-main().catch((error: unknown) => {
-  logger.error("API failed to start.", error);
-  process.exit(1);
-});
+//   process.on("SIGINT", () => shutdown("SIGINT"));
+//   process.on("SIGTERM", () => shutdown("SIGTERM"));
+// }
+
+// main().catch((error: unknown) => {
+//   logger.error("API failed to start.", error);
+//   process.exit(1);
+// });
+
+
+
+app.listen(5000);
