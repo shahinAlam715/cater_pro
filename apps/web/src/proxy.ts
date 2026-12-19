@@ -14,8 +14,6 @@ const SESSION_COOKIES = [
   "__Host-better-auth.session_token",
 ] as const;
 
-const AUTH_ROUTES = ["/login", "/register"] as const;
-
 function hasSessionCookie(request: NextRequest): boolean {
   return SESSION_COOKIES.some((name) => Boolean(request.cookies.get(name)?.value));
 }
@@ -35,20 +33,12 @@ export function proxy(request: NextRequest): NextResponse {
     return NextResponse.next();
   }
 
-  // Auth pages: signed-in users go straight to the dashboard.
-  if (AUTH_ROUTES.some((route) => pathname === route)) {
-    if (signedIn) {
-      const url = request.nextUrl.clone();
-      const next = request.nextUrl.searchParams.get("next");
-      url.pathname = next && next.startsWith("/") ? next : "/dashboard";
-      url.search = "";
-      return NextResponse.redirect(url);
-    }
-  }
+  // Auth pages are reachable for everyone (navbar Login/Register must land
+  // there even with a session cookie); the forms/pages handle signed-in state.
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/login", "/register"],
+  matcher: ["/dashboard/:path*"],
 };

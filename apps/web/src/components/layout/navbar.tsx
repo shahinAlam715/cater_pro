@@ -24,18 +24,18 @@ const primaryPill =
 function AuthActions({ onNavigate }: { onNavigate?: () => void }) {
   const { status } = useAuth();
 
-  if (status === "loading") {
-    // Reserve the final width so the bar does not jump when the session resolves.
-    return <span className="inline-block h-10 w-[172px]" aria-hidden="true" />;
-  }
+  // if (status === "loading") {
+  //   // Reserve the final width so the bar does not jump when the session resolves.
+  //   return <span className="inline-block h-10 w-[172px]" aria-hidden="true" />;
+  // }
 
-  if (status === "authenticated") {
-    return (
-      <Link href="/dashboard" onClick={onNavigate} className={primaryPill}>
-        Dashboard
-      </Link>
-    );
-  }
+  // if (status === "authenticated") {
+  //   return (
+  //     <Link href="/dashboard" onClick={onNavigate} className={primaryPill}>
+  //       Dashboard
+  //     </Link>
+  //   );
+  // }
 
   return (
     <>

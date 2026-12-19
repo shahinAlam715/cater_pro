@@ -3,17 +3,17 @@
 import { loginSchema } from "@caterpro/shared";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { FormField } from "@/components/form/form-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -31,7 +31,7 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { signIn, status } = useAuth();
+  const { signIn } = useAuth();
 
   const nextPath = searchParams.get("next") || "/dashboard";
 
@@ -40,13 +40,6 @@ function LoginForm() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-
-  // Already signed in (cookie present) → leave the auth page.
-  useEffect(() => {
-    if (status === "authenticated") {
-      router.replace(nextPath);
-    }
-  }, [status, nextPath, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,8 +68,7 @@ function LoginForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">Welcome back</CardTitle>
-        <CardDescription>Sign in to reach your CaterPro workspace.</CardDescription>
+        <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
       </CardHeader>
 
       <CardContent>
@@ -109,16 +101,27 @@ function LoginForm() {
             disabled={pending}
           />
 
-          <Button type="submit" className="w-full" disabled={pending}>
+          <Button
+            type="submit"
+            className="h-10 w-full bg-[#509101] text-white hover:bg-[#457f01]"
+            disabled={pending}
+          >
             {pending ? <Spinner /> : null}
-            {pending ? "Signing in…" : "Sign in"}
+            {pending ? "Signing in…" : "Login"}
           </Button>
         </form>
 
-        <p className="mt-4 text-center text-sm text-muted-foreground">
-          No account yet?{" "}
-          <Link href="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
-            Create one
+        <div className="mt-3">
+          <GoogleSignInButton disabled={pending} />
+        </div>
+
+        <p className="mt-5 text-center text-sm text-muted-foreground">
+          No account?{" "}
+          <Link
+            href="/register"
+            className="font-semibold text-[#509101] underline-offset-4 hover:underline"
+          >
+            Register
           </Link>
         </p>
       </CardContent>
