@@ -1,3 +1,4 @@
+import { dataBase } from "../../config/db.js";
 
 export type CateringCategory =
   | "Wedding Catering"
@@ -38,3 +39,5 @@ export interface CateringPackage {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export const serviceCollection = dataBase.collection<CateringPackage>("services")
