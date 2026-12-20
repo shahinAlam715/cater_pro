@@ -159,7 +159,7 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   `app/dashboard/page.tsx` switches on `user.role` between
   `components/dashboard/{customer,manager,admin}-dashboard.tsx`. Shared pieces
   (KPI `StatCard`, `Section` anchors, `DataTable`, `BarChart`,
-  `DashboardHeader`, `ProfileSection`, money/date/`shortId` helpers) live in
+  `DashboardHeader`, money/date/`shortId` helpers) live in
   `components/dashboard/dashboard-parts.tsx`.
   - **Layout** (`app/dashboard/layout.tsx`): left sidebar where the logo used
     to be — round `UserAvatar` (`components/auth/user-avatar.tsx`, default
@@ -167,13 +167,16 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
     home page**, then the role's nav (customer: Overview/Explore Packages/My
     Bookings/Profile; manager adds Packages/Booking Requests/Confirmed
     Events/Payments; admin adds Managers/Customers/Categories/All
-    Bookings/Transactions). Nav items are `#section` anchors on `/dashboard`
-    (highlighting is click-driven) except **Explore Packages** → `/packages`.
-    On mobile the sidebar becomes a top block with a horizontal scroll nav;
-    the content header keeps the role badge + Sign out.
-  - **Data** (all client-side): customer → `GET /api/v1/bookings` (stats,
-    recent-bookings table with row-level Pay now/Cancel/View); manager →
-    bookings + `services?limit=100` filtered client-side by `managerId` +
+    Bookings/Transactions). **Every nav item is a `#section` anchor on
+    `/dashboard`** (highlighting is click-driven). On mobile the sidebar
+    becomes a top block with a horizontal scroll nav; the content header keeps
+    the role badge + Sign out.
+  - **Data** (all client-side): customer → bookings + `services?limit=100`
+    (KPIs, `#explore` Explore Packages grid reusing `PackageCard` — first 6
+    plus a "View all" link, `#mybookings` table per `Customer My Bookings.pdf`
+    with **ID/Package/Date/Guests/Total/Payment/Status/Action — View + Cancel
+    only, no Pay row buttons**); manager → bookings +
+    `services?limit=100` filtered client-side by `managerId` +
     `payments` filtered by `managerId` (Accept/Reject calls
     `PATCH /bookings/:id/status`); admin → bookings + `users` + services +
     payments (KPIs, revenue chart, most-popular packages, managers/customers/
@@ -183,13 +186,34 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
     need no N+1 fetches. `GET /api/v1/users` strips `password`
     (`users.service.ts` projection) and `UserProfile.image` (Better Auth
     `image`) feeds the avatar.
+  - **Profile** (`components/dashboard/profile-editor.tsx`, all three roles,
+    `#profile` section, from `Customer Profile.pdf`): account facts + photo
+    upload + full name / email (read-only) / contact number. **Every write
+    goes through Better Auth** (`authClient.updateUser({ name, phone })` /
+    `{ image }`) — no custom profile endpoint. `phone` is a Better Auth
+    `additionalFields` entry (`lib/auth.ts`, `input: true`; `role` stays
+    `input: false`, `email` is rejected by `update-user` outright) and is
+    serialized into `UserProfile.phone` (`lib/users.ts`). The client learns
+    the field via `inferAdditionalFields` in `lib/auth-client.ts` (schema
+    mirrored — no cross-workspace type import).
+  - **Avatar upload**: `POST /api/upload`
+    (`app/api/upload/route.ts`) — session-cookie-guarded proxy that forwards
+    the file to `https://api.imgbb.com/1/upload` using `IMAGEBB_API_KEY`
+    from `apps/web/.env` (**server-side only**, never exposed to the
+    browser); 5 MB / JPEG-PNG-WebP-GIF limits, upstream error text is
+    forwarded in the 502 message. Note: ImgBB may return
+    `103 You have been forbidden to use this website` for a flagged
+    key/IP — that's an ImgBB-side block, not an app bug.
 - Booking flow: **Book This Package** (`components/packages/package-detail.tsx`)
   → `/packages/[id]/book` (`components/bookings/booking-form.tsx` — validates
   with `createBookingSchema` from shared, shows a display-only total preview,
   requires auth with a sign-in/register prompt carrying `?next=`) → on success
   `router.push` to `/dashboard/customer/bookings/[id]`
-  (`components/bookings/booking-details.tsx` — fetches
-  `GET /api/v1/bookings/:id`, renders `BookingProgress` +
+  (`components/bookings/booking-details.tsx` — per
+  `Customer Booking Details.pdf`: header **`Booking {shortId}`** with status
+  + payment badges, "Current:" shows `BOOKING_STATUS_LABELS` (tracker steps
+  are Pending/Confirmed/Preparation/In Progress/Completed), "Special notes";
+  fetches `GET /api/v1/bookings/:id`, renders `BookingProgress` +
   `BookingStatusBadge` from `components/bookings/booking-status.tsx`, cancels
   via `PATCH …/cancel` with an inline confirm, pays via `POST …/pay`). The
   dashboard layout already redirects signed-out visitors to

@@ -15,20 +15,20 @@ import { cn } from "@/lib/utils";
 
 interface NavItem {
   label: string;
-  /** `/dashboard#section` anchors, or a real route (`/packages`). */
+  /** `/dashboard#section` anchors — every nav item scrolls within the dashboard. */
   href: string;
 }
 
 /**
  * Sidebar navigation per role — mirrors the menus in the dashboard PDFs
- * (`apps/web/public/* Dashboard.pdf`). Anchor items scroll to sections on
- * the dashboard home; `Explore Packages` goes to the public browser.
+ * (`apps/web/public/* Dashboard.pdf`). Every item is a `#section` anchor on
+ * the dashboard home (highlighting is click-driven).
  */
 const NAV: Record<Role, NavItem[]> = {
   customer: [
     { label: "Overview", href: "/dashboard#overview" },
-    { label: "Explore Packages", href: "/packages" },
-    { label: "My Bookings", href: "/dashboard#bookings" },
+    { label: "Explore Packages", href: "/dashboard#explore" },
+    { label: "My Bookings", href: "/dashboard#mybookings" },
     { label: "Profile", href: "/dashboard#profile" },
   ],
   manager: [

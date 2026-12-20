@@ -4,7 +4,6 @@ import type { UserProfile } from "@caterpro/shared";
 import { Inbox, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { UserAvatar } from "@/components/auth/user-avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 
@@ -268,48 +267,5 @@ export function DashboardHeader({ title, user }: DashboardHeaderProps) {
         {user.email}
       </p>
     </header>
-  );
-}
-
-/** `#profile` section — avatar, identity, and account facts. */
-export function ProfileSection({ user }: { user: UserProfile }) {
-  const memberSince = new Date(user.createdAt).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-
-  const facts: { label: string; value: string }[] = [
-    { label: "Email", value: user.email },
-    { label: "Role", value: user.role === "admin" ? "Administrator" : user.role === "manager" ? "Catering Manager" : "Customer" },
-    { label: "Email verified", value: user.emailVerified ? "Yes" : "No" },
-    { label: "Member since", value: memberSince },
-  ];
-
-  return (
-    <Section id="profile" title="Profile">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <UserAvatar image={user.image} name={user.name} size="lg" />
-          <div className="min-w-0">
-            <p className="truncate font-heading text-[17px] font-bold text-[#0a0a0a]">
-              {user.name}
-            </p>
-            <p className="truncate font-heading text-[13px] text-[#666666]">{user.email}</p>
-          </div>
-        </div>
-
-        <dl className="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {facts.map((fact) => (
-            <div key={fact.label} className="rounded-xl bg-[#f9f9f9] p-3">
-              <dt className="font-heading text-[12px] text-[#666666]">{fact.label}</dt>
-              <dd className="mt-0.5 truncate font-heading text-[14px] font-semibold text-[#0a0a0a]">
-                {fact.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </Section>
   );
 }

@@ -10,7 +10,7 @@ export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
   pending: "Pending",
   confirmed: "Confirmed",
   preparation: "Preparation",
-  "in-progress": "Event day",
+  "in-progress": "In Progress",
   completed: "Completed",
   rejected: "Rejected",
   cancelled: "Cancelled",
@@ -45,11 +45,9 @@ export function BookingStatusBadge({ status, className }: { status: BookingStatu
 }
 
 export function PaymentStatusBadge({ status, className }: { status: PaymentStatus; className?: string }) {
-  return (
-    <span className={cn(badgeClass, PAYMENT_STYLES[status], className)}>
-      {status === "paid" ? "Paid" : status === "pending" ? "Unpaid" : status}
-    </span>
-  );
+  const label =
+    status === "paid" ? "Paid" : status === "pending" ? "Unpaid" : status.charAt(0).toUpperCase() + status.slice(1);
+  return <span className={cn(badgeClass, PAYMENT_STYLES[status], className)}>{label}</span>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -57,10 +55,10 @@ export function PaymentStatusBadge({ status, className }: { status: PaymentStatu
 /* ------------------------------------------------------------------ */
 
 const TRACK_STEPS = [
-  { key: "pending", label: "Requested", icon: Clock },
+  { key: "pending", label: "Pending", icon: Clock },
   { key: "confirmed", label: "Confirmed", icon: Check },
   { key: "preparation", label: "Preparation", icon: ChefHat },
-  { key: "in-progress", label: "Event day", icon: Calendar },
+  { key: "in-progress", label: "In Progress", icon: Calendar },
   { key: "completed", label: "Completed", icon: CheckCheck },
 ] as const satisfies ReadonlyArray<{ key: BookingStatus; label: string; icon: typeof Clock }>;
 

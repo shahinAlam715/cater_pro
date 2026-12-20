@@ -25,7 +25,6 @@ import {
   BarChart,
   DashboardHeader,
   DataTable,
-  ProfileSection,
   Section,
   StatCard,
   formatDate,
@@ -35,6 +34,7 @@ import {
   shortId,
   type Column,
 } from "@/components/dashboard/dashboard-parts";
+import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 
@@ -487,7 +487,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
         )}
       </Section>
 
-      <ProfileSection user={user} />
+      <ProfileEditor user={user} />
     </div>
   );
 }

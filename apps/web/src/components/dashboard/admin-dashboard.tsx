@@ -28,7 +28,6 @@ import {
   BarChart,
   DashboardHeader,
   DataTable,
-  ProfileSection,
   Section,
   StatCard,
   compactMoney,
@@ -39,6 +38,7 @@ import {
   shortId,
   type Column,
 } from "@/components/dashboard/dashboard-parts";
+import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -601,7 +601,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
         )}
       </Section>
 
-      <ProfileSection user={user} />
+      <ProfileEditor user={user} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { createAuthClient } from "better-auth/react";
+import { inferAdditionalFields } from "better-auth/client/plugins";
 
 import { API_URL } from "./api";
 
@@ -8,10 +9,22 @@ import { API_URL } from "./api";
  * Talks directly to the Express API (`/api/auth/*`). Cookies are sent with
  * every request; API routes additionally accept a Bearer JWT obtained from
  * POST /api/token.
+ *
+ * `inferAdditionalFields` teaches the client about the server's `phone`
+ * additional field so `authClient.updateUser({ phone })` type-checks (the
+ * server config lives in `apps/api/src/lib/auth.ts` — a type-only import
+ * across workspaces isn't set up, so the schema is mirrored here).
  */
 export const authClient = createAuthClient({
   baseURL: API_URL,
   fetchOptions: {
     credentials: "include",
   },
+  plugins: [
+    inferAdditionalFields({
+      user: {
+        phone: { type: "string", required: false, returned: true, input: true },
+      },
+    }),
+  ],
 });

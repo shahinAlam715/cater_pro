@@ -22,11 +22,13 @@ import { toast } from "sonner";
 import {
   BookingProgress,
   BookingStatusBadge,
+  BOOKING_STATUS_LABELS,
   PaymentStatusBadge,
 } from "@/components/bookings/booking-status";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { menuItemImage } from "@/components/packages/menu-images";
+import { shortId } from "@/components/dashboard/dashboard-parts";
 import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -230,13 +232,16 @@ export function BookingDetails() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a] sm:text-[30px]">
-              Booking details
+              Booking {shortId(booking._id)}
             </h1>
             <p className="mt-1 font-heading text-[13px] text-[#666666]">
               Booking ID: {booking._id}
             </p>
           </div>
-          <BookingStatusBadge status={booking.bookingStatus} className="px-4 py-1.5 text-[14px]" />
+          <div className="flex flex-wrap items-center gap-2">
+            <BookingStatusBadge status={booking.bookingStatus} className="px-4 py-1.5 text-[14px]" />
+            <PaymentStatusBadge status={booking.paymentStatus} className="px-4 py-1.5 text-[14px]" />
+          </div>
         </div>
       </div>
 
@@ -247,7 +252,7 @@ export function BookingDetails() {
           <span className="font-heading text-[13px] text-[#666666]">
             {booking.bookingStatus === "completed"
               ? "Event completed"
-              : `Current: ${booking.bookingStatus}`}
+              : `Current: ${BOOKING_STATUS_LABELS[booking.bookingStatus]}`}
           </span>
         </div>
         <BookingProgress status={booking.bookingStatus} />
@@ -286,7 +291,7 @@ export function BookingDetails() {
               <div>
                 <p className={cn(labelClass, "mb-1 flex items-center gap-1.5")}>
                   <NotebookPen className="size-3.5 text-[#509101]" aria-hidden="true" />
-                  Special instructions
+                  Special notes
                 </p>
                 <p className="rounded-lg bg-[#f9f9f9] p-3 font-heading text-[14px] leading-[1.6] text-[#5c5c5c]">
                   {booking.specialRequirements || "None"}

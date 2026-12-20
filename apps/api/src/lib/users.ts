@@ -23,6 +23,8 @@ export interface UserRecord {
   emailVerified: boolean;
   /** Avatar URL when the account has one. */
   image?: string;
+  /** Contact number (Better Auth additional field `phone`). */
+  phone?: string;
   createdAt: Date;
 }
 
@@ -34,6 +36,7 @@ interface UserDoc {
   role?: string;
   emailVerified?: boolean;
   image?: string | null;
+  phone?: string | null;
   createdAt?: Date;
 }
 
@@ -50,6 +53,7 @@ function toUserRecord(doc: UserDoc): UserRecord {
     role: isRole(doc.role) ? doc.role : DEFAULT_ROLE,
     emailVerified: doc.emailVerified ?? false,
     ...(doc.image ? { image: doc.image } : {}),
+    ...(doc.phone ? { phone: doc.phone } : {}),
     createdAt: doc.createdAt instanceof Date ? doc.createdAt : new Date(0),
   };
 }
@@ -122,6 +126,7 @@ export function toUserProfile(user: UserRecord): UserProfile {
     role: user.role,
     emailVerified: user.emailVerified,
     ...(user.image ? { image: user.image } : {}),
+    ...(user.phone ? { phone: user.phone } : {}),
     createdAt: user.createdAt.toISOString(),
   };
 }

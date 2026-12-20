@@ -3,6 +3,8 @@
 import type {
   Booking,
   BookingListResponse,
+  CateringPackage,
+  PaginatedResponse,
   UserProfile,
 } from "@caterpro/shared";
 import {
@@ -23,7 +25,6 @@ import {
 import {
   DashboardHeader,
   DataTable,
-  ProfileSection,
   Section,
   StatCard,
   formatDate,
@@ -31,17 +32,27 @@ import {
   shortId,
   type Column,
 } from "@/components/dashboard/dashboard-parts";
+import { ProfileEditor } from "@/components/dashboard/profile-editor";
+import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 
-const loadingRows = [0, 1, 2];
+type CustomerData = {
+  bookings: Booking[];
+  packages: CateringPackage[];
+};
+
+/** How many packages the in-dashboard Explore grid shows before "View all". */
+const EXPLORE_LIMIT = 6;
 
 /**
- * Customer dashboard (`Customer Dashboard.pdf`): KPI tiles, the recent
- * bookings table with per-row Pay/Cancel actions, and the profile card.
+ * Customer dashboard (`Customer Dashboard.pdf` + `Customer My Bookings.pdf`):
+ * KPI tiles, an Explore Packages grid (the sidebar's Explore item anchors
+ * here), the My Bookings table (View/Cancel — no Pay row buttons; payment
+ * happens on the booking details page), and the editable profile.
  */
 export function CustomerDashboard({ user }: { user: UserProfile }) {
-  const [bookings, setBookings] = useState<Booking[] | null>(null);
+  const [data, setData] = useState<CustomerData | null>(null);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -49,14 +60,17 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
   const load = useCallback(() => {
     let cancelled = false;
 
-    api
-      .get<BookingListResponse>("/api/v1/bookings")
-      .then((response) => {
-        if (!cancelled) setBookings(response.data);
+    Promise.all([
+      api.get<BookingListResponse>("/api/v1/bookings"),
+      api.get<PaginatedResponse<CateringPackage>>("/api/v1/services?limit=100"),
+    ])
+      .then(([bookings, services]) => {
+        if (cancelled) return;
+        setData({ bookings: bookings.data, packages: services.data });
       })
       .catch(() => {
         if (!cancelled) {
-          setBookings(null);
+          setData(null);
           setFailed(true);
         }
       });
@@ -83,47 +97,35 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     }
   }
 
-  async function handlePay(booking: Booking) {
-    setBusyId(booking._id);
-    try {
-      const response = await api.post<{
-        data: { payment: { transactionId: string; amount: number } };
-      }>(`/api/v1/bookings/${booking._id}/pay`);
-      toast.success("Payment recorded!", {
-        description: `Transaction ${response.data.payment.transactionId} · ৳${money(response.data.payment.amount)}`,
-      });
-      setRetryKey((key) => key + 1);
-    } catch (error) {
-      toast.error(
-        error instanceof ApiError ? error.message : "Could not process the payment.",
-      );
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  const rows = bookings ?? [];
+  const rows = data?.bookings ?? [];
+  const explore = (data?.packages ?? []).slice(0, EXPLORE_LIMIT);
   const paidTotal = rows
     .filter((booking) => booking.paymentStatus === "paid")
     .reduce((sum, booking) => sum + booking.totalAmount, 0);
 
   const columns: Column<Booking>[] = [
     {
-      key: "booking",
-      header: "Booking",
+      key: "id",
+      header: "ID",
       render: (booking) => (
-        <div>
-          <p className="font-semibold">{shortId(booking._id)}</p>
-          <p className="text-[13px] text-[#666666]">
-            {booking.packageName ?? "Catering package"}
-          </p>
-        </div>
+        <span className="font-semibold">{shortId(booking._id)}</span>
       ),
+    },
+    {
+      key: "package",
+      header: "Package",
+      render: (booking) => booking.packageName ?? "Catering package",
     },
     {
       key: "date",
       header: "Date",
       render: (booking) => formatDate(booking.eventDate),
+    },
+    {
+      key: "guests",
+      header: "Guests",
+      className: "text-right",
+      render: (booking) => String(booking.guestCount),
     },
     {
       key: "total",
@@ -150,21 +152,9 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
       render: (booking) => {
         const isBusy = busyId === booking._id;
         const canCancel = booking.bookingStatus === "pending";
-        const canPay =
-          booking.bookingStatus === "completed" && booking.paymentStatus !== "paid";
 
         return (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {canPay && (
-              <button
-                type="button"
-                onClick={() => void handlePay(booking)}
-                disabled={isBusy}
-                className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
-              >
-                {isBusy ? "Paying…" : "Pay now"}
-              </button>
-            )}
             {canCancel && (
               <button
                 type="button"
@@ -187,14 +177,40 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     },
   ];
 
+  const loading = data === null && !failed;
+
+  if (failed) {
+    return (
+      <div className="space-y-6">
+        <DashboardHeader title="Dashboard Overview" user={user} />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed p-6">
+          <p className="flex items-center gap-2 font-heading text-[14px] text-[#6b7280]">
+            <WifiOff className="size-4" aria-hidden="true" />
+            Couldn&apos;t load your dashboard.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setFailed(false);
+              setRetryKey((key) => key + 1);
+            }}
+            className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <DashboardHeader title="Dashboard Overview" user={user} />
 
       {/* KPI tiles */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {bookings === null && !failed ? (
-          loadingRows.concat(loadingRows.length).map((row) => (
+        {loading ? (
+          [0, 1, 2, 3].map((row) => (
             <Skeleton key={row} className="h-24 rounded-2xl bg-[#e6e6e6]" />
           ))
         ) : (
@@ -226,40 +242,44 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
         )}
       </div>
 
-      {/* Recent bookings */}
+      {/* Explore Packages — the sidebar's Explore item anchors here */}
       <Section
-        id="bookings"
-        title="Recent bookings"
-        description="Your latest booking requests and their live status."
+        id="explore"
+        title="Explore Packages"
+        description="Browse catering packages and book your next event."
         action={
           <Link
             href="/packages"
             className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
           >
-            Explore packages
+            View all packages
           </Link>
         }
       >
-        {failed ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-4">
-            <p className="flex items-center gap-2 font-heading text-[14px] text-[#6b7280]">
-              <WifiOff className="size-4" aria-hidden="true" />
-              Couldn&apos;t load your bookings.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setFailed(false);
-                setRetryKey((key) => key + 1);
-              }}
-              className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
-            >
-              Try again
-            </button>
+        {loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+            {[0, 1, 2].map((row) => (
+              <PackageCardSkeleton key={row} />
+            ))}
           </div>
-        ) : bookings === null ? (
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {explore.map((pkg) => (
+              <PackageCard key={String(pkg._id)} pkg={pkg} />
+            ))}
+          </div>
+        )}
+      </Section>
+
+      {/* My Bookings (`Customer My Bookings.pdf`) */}
+      <Section
+        id="mybookings"
+        title="My Bookings"
+        description="Every booking request you have sent to catering managers."
+      >
+        {loading ? (
           <div className="space-y-3" aria-busy="true">
-            {loadingRows.map((row) => (
+            {[0, 1, 2].map((row) => (
               <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
             ))}
           </div>
@@ -268,14 +288,14 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
             columns={columns}
             rows={rows}
             rowKey={(booking) => booking._id}
-            minWidth={760}
+            minWidth={880}
             emptyTitle="No bookings yet"
             emptyDescription="Booking requests you send to catering managers will appear here."
           />
         )}
       </Section>
 
-      <ProfileSection user={user} />
+      <ProfileEditor user={user} />
     </div>
   );
 }

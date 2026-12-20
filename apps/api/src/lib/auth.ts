@@ -43,6 +43,14 @@ function createAuthInstance() {
           input: false, // clients cannot set or escalate the role
           returned: true,
         },
+        // Contact number shown on the profile page — set by the owner via
+        // `authClient.updateUser({ phone })` (input defaults to allowed).
+        phone: {
+          type: "string",
+          required: false,
+          returned: true,
+          input: true,
+        },
       },
     },
     emailAndPassword: {

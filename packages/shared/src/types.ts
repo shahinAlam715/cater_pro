@@ -29,6 +29,8 @@ export interface UserProfile {
   emailVerified: boolean;
   /** Avatar URL when the account has one (Better Auth `image`). */
   image?: string;
+  /** Contact number (Better Auth additional field `phone`). */
+  phone?: string;
   /** ISO-8601 timestamp. */
   createdAt: string;
 }
