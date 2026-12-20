@@ -4,10 +4,14 @@ import { ROLE_LABELS, type Role } from "@caterpro/shared";
 import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { UserAvatar } from "@/components/auth/user-avatar";
+import {
+  DashboardNavContext,
+  type DashboardNavValue,
+} from "@/components/dashboard/dashboard-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,14 +19,15 @@ import { cn } from "@/lib/utils";
 
 interface NavItem {
   label: string;
-  /** `/dashboard#section` anchors — every nav item scrolls within the dashboard. */
+  /** `#view` id — clicking swaps the right-hand panel in place. */
   href: string;
 }
 
 /**
  * Sidebar navigation per role — mirrors the menus in the dashboard PDFs
- * (`apps/web/public/* Dashboard.pdf`). Every item is a `#section` anchor on
- * the dashboard home (highlighting is click-driven).
+ * (`apps/web/public/* Dashboard.pdf`). Every item switches the dashboard
+ * home to that view (tab-style, click-driven; the `#view` in the URL is
+ * kept in sync via `history.replaceState` so refreshes restore it).
  */
 const NAV: Record<Role, NavItem[]> = {
   customer: [
@@ -50,6 +55,16 @@ const NAV: Record<Role, NavItem[]> = {
     { label: "Profile", href: "/dashboard#profile" },
   ],
 };
+
+/**
+ * Initial view for a fresh mount: deep links like `/dashboard#profile`
+ * open straight on that view. Runs during SSR too, where `window` is
+ * undefined (the skeleton renders first either way, so hydration matches).
+ */
+function initialActiveView(): string {
+  if (typeof window === "undefined") return "overview";
+  return window.location.hash.replace(/^#/, "") || "overview";
+}
 
 function DashboardSkeleton() {
   return (
@@ -86,13 +101,21 @@ function DashboardSkeleton() {
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { status, user, signOut } = useAuth();
   const router = useRouter();
-  const [active, setActive] = useState("overview");
+  const [active, setActive] = useState<string>(initialActiveView);
 
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace("/login?next=/dashboard");
     }
   }, [status, router]);
+
+  // Sanitize the active id against the role's nav (a stale/manual `#hash`
+  // that isn't a view of this role falls back to `overview`).
+  const navValue = useMemo<DashboardNavValue>(() => {
+    const nav = user ? NAV[user.role] : [];
+    const known = nav.some((item) => item.href === `/dashboard#${active}`);
+    return { active: known ? active : "overview", setActive };
+  }, [user, active]);
 
   if (status === "loading" || !user) {
     return <DashboardSkeleton />;
@@ -106,7 +129,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   const nav = NAV[user.role];
 
-  return (
+  const shell = (
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Sidebar — logo spot becomes the user's avatar block */}
       <aside className="flex w-full shrink-0 flex-col gap-4 border-b border-[#eaeaea] bg-white px-4 py-4 lg:w-60 lg:gap-7 lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
@@ -131,14 +154,23 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         >
           {nav.map((item) => {
             const hash = item.href.includes("#") ? item.href.split("#")[1] : null;
-            const isActive = hash !== null && active === hash;
+            const isActive = hash !== null && navValue.active === hash;
 
             return (
               <Link
                 key={item.label}
                 href={item.href}
-                onClick={() => {
-                  if (hash) setActive(hash);
+                onClick={(event) => {
+                  if (!hash) return;
+                  // On the dashboard home: swap the panel in place instead of
+                  // navigating. Elsewhere (e.g. the booking details page) let
+                  // the link navigate to /dashboard normally.
+                  if (window.location.pathname !== "/dashboard") return;
+                  event.preventDefault();
+                  setActive(hash);
+                  // Next 16 syncs native history updates with its router.
+                  window.history.replaceState(null, "", `/dashboard#${hash}`);
+                  window.scrollTo({ top: 0 });
                 }}
                 className={cn(
                   "shrink-0 rounded-lg px-3 py-2 font-heading text-[14px] font-medium whitespace-nowrap transition-colors",
@@ -180,4 +212,6 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+
+  return <DashboardNavContext.Provider value={navValue}>{shell}</DashboardNavContext.Provider>;
 }

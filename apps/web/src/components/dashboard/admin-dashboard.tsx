@@ -38,6 +38,7 @@ import {
   shortId,
   type Column,
 } from "@/components/dashboard/dashboard-parts";
+import { useDashboardNav } from "@/components/dashboard/dashboard-nav";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -74,6 +75,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const [data, setData] = useState<AdminData | null>(null);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const { active } = useDashboardNav();
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -385,6 +387,12 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
 
   const loading = data === null && !failed;
 
+  // Profile only needs the session user — available even while the rest
+  // of the dashboard data is loading or failed.
+  if (active === "profile") {
+    return <ProfileEditor user={user} />;
+  }
+
   if (failed) {
     return (
       <div className="space-y-6">
@@ -407,6 +415,158 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       </div>
     );
   }
+
+  /* ---------------- Managers ---------------- */
+
+  if (active === "managers") {
+    return (
+      <Section id="managers" title="Managers" description="Catering managers on the platform.">
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={managerColumns}
+            rows={managers}
+            rowKey={(entry) => String(entry._id)}
+            minWidth={560}
+            emptyIcon={Crown}
+            emptyTitle="No managers yet"
+            emptyDescription="Accounts promoted to Catering Manager will appear here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "customers") {
+    return (
+      <Section id="customers" title="Customers" description="Registered customer accounts.">
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={customerColumns}
+            rows={customers}
+            rowKey={(entry) => String(entry._id)}
+            minWidth={560}
+            emptyIcon={UsersRound}
+            emptyTitle="No customers yet"
+            emptyDescription="Registered customers will appear here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "packages") {
+    return (
+      <Section id="packages" title="Packages" description="Every catering package on the platform.">
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={packageColumns}
+            rows={packages}
+            rowKey={(pkg) => String(pkg._id)}
+            minWidth={720}
+            emptyIcon={Package}
+            emptyTitle="No packages yet"
+            emptyDescription="Catering packages will appear here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "categories") {
+    return (
+      <Section id="categories" title="Categories" description="Packages grouped by event category.">
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-10 w-full rounded-lg bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={categoryColumns}
+            rows={categoryRows}
+            rowKey={(row) => row.category}
+            minWidth={420}
+            emptyIcon={Package}
+            emptyTitle="No categories yet"
+            emptyDescription="Categories appear once packages are added."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "bookings") {
+    return (
+      <Section
+        id="bookings"
+        title="All bookings"
+        description="Every booking request across the platform."
+      >
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={bookingColumns}
+            rows={bookings}
+            rowKey={(booking) => booking._id}
+            minWidth={860}
+            emptyIcon={Receipt}
+            emptyTitle="No bookings yet"
+            emptyDescription="Booking requests will appear here as customers submit them."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "transactions") {
+    return (
+      <Section id="transactions" title="Transactions" description="Payment records across the platform.">
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={transactionColumns}
+            rows={payments}
+            rowKey={(payment) => payment._id}
+            minWidth={720}
+            emptyIcon={Wallet}
+            emptyTitle="No transactions yet"
+            emptyDescription="Payments for completed events will be listed here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  /* ---------------- Overview (default) ---------------- */
 
   return (
     <div className="space-y-6">
@@ -470,138 +630,6 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
           )}
         </Section>
       </div>
-
-      {/* Managers */}
-      <Section id="managers" title="Managers" description="Catering managers on the platform.">
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={managerColumns}
-            rows={managers}
-            rowKey={(entry) => String(entry._id)}
-            minWidth={560}
-            emptyIcon={Crown}
-            emptyTitle="No managers yet"
-            emptyDescription="Accounts promoted to Catering Manager will appear here."
-          />
-        )}
-      </Section>
-
-      {/* Customers */}
-      <Section id="customers" title="Customers" description="Registered customer accounts.">
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={customerColumns}
-            rows={customers}
-            rowKey={(entry) => String(entry._id)}
-            minWidth={560}
-            emptyIcon={UsersRound}
-            emptyTitle="No customers yet"
-            emptyDescription="Registered customers will appear here."
-          />
-        )}
-      </Section>
-
-      {/* Packages */}
-      <Section id="packages" title="Packages" description="Every catering package on the platform.">
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={packageColumns}
-            rows={packages}
-            rowKey={(pkg) => String(pkg._id)}
-            minWidth={720}
-            emptyIcon={Package}
-            emptyTitle="No packages yet"
-            emptyDescription="Catering packages will appear here."
-          />
-        )}
-      </Section>
-
-      {/* Categories */}
-      <Section id="categories" title="Categories" description="Packages grouped by event category.">
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-10 w-full rounded-lg bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={categoryColumns}
-            rows={categoryRows}
-            rowKey={(row) => row.category}
-            minWidth={420}
-            emptyIcon={Package}
-            emptyTitle="No categories yet"
-            emptyDescription="Categories appear once packages are added."
-          />
-        )}
-      </Section>
-
-      {/* All bookings */}
-      <Section
-        id="bookings"
-        title="All bookings"
-        description="Every booking request across the platform."
-      >
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={bookingColumns}
-            rows={bookings}
-            rowKey={(booking) => booking._id}
-            minWidth={860}
-            emptyIcon={Receipt}
-            emptyTitle="No bookings yet"
-            emptyDescription="Booking requests will appear here as customers submit them."
-          />
-        )}
-      </Section>
-
-      {/* Transactions */}
-      <Section id="transactions" title="Transactions" description="Payment records across the platform.">
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={transactionColumns}
-            rows={payments}
-            rowKey={(payment) => payment._id}
-            minWidth={720}
-            emptyIcon={Wallet}
-            emptyTitle="No transactions yet"
-            emptyDescription="Payments for completed events will be listed here."
-          />
-        )}
-      </Section>
-
-      <ProfileEditor user={user} />
     </div>
   );
 }

@@ -34,6 +34,7 @@ import {
   shortId,
   type Column,
 } from "@/components/dashboard/dashboard-parts";
+import { useDashboardNav } from "@/components/dashboard/dashboard-nav";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
@@ -54,6 +55,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const { active } = useDashboardNav();
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -306,6 +308,12 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
 
   const loading = data === null && !failed;
 
+  // Profile only needs the session user — available even while the rest
+  // of the dashboard data is loading or failed.
+  if (active === "profile") {
+    return <ProfileEditor user={user} />;
+  }
+
   if (failed) {
     return (
       <div className="space-y-6">
@@ -329,6 +337,133 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
       </div>
     );
   }
+
+  /* ---------------- Booking requests ---------------- */
+
+  if (active === "requests") {
+    return (
+      <Section
+        id="requests"
+        title="Booking requests"
+        description="Incoming requests for your packages — accept or reject them."
+        action={
+          pending.length > 0 ? (
+            <span className="rounded-full bg-[#fef3c7] px-3 py-1 font-heading text-[12px] font-semibold text-[#92400e]">
+              {pending.length} pending
+            </span>
+          ) : undefined
+        }
+      >
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={requestColumns}
+            rows={pending}
+            rowKey={(booking) => booking._id}
+            minWidth={720}
+            emptyIcon={Inbox}
+            emptyTitle="No pending requests"
+            emptyDescription="New booking requests for your packages will appear here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "events") {
+    return (
+      <Section
+        id="events"
+        title="Completed events"
+        description="Events you have marked as completed."
+      >
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={eventColumns}
+            rows={completed}
+            rowKey={(booking) => booking._id}
+            minWidth={720}
+            emptyIcon={BadgeCheck}
+            emptyTitle="No completed events yet"
+            emptyDescription="Events you advance to Completed will be listed here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "packages") {
+    return (
+      <Section
+        id="packages"
+        title="My packages"
+        description="Packages you publish for customers to browse."
+        action={
+          <Link
+            href="/packages"
+            className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
+          >
+            View public page
+          </Link>
+        }
+      >
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={packageColumns}
+            rows={packages}
+            rowKey={(pkg) => String(pkg._id)}
+            minWidth={680}
+            emptyIcon={Package}
+            emptyTitle="No packages yet"
+            emptyDescription="Packages assigned to your account will appear here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  if (active === "payments") {
+    return (
+      <Section id="payments" title="Payments" description="Payments received for your events.">
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={paymentColumns}
+            rows={payments}
+            rowKey={(payment) => payment._id}
+            minWidth={600}
+            emptyIcon={Wallet}
+            emptyTitle="No payments yet"
+            emptyDescription="Payments for your completed events will be listed here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  /* ---------------- Overview (default) ---------------- */
 
   return (
     <div className="space-y-6">
@@ -375,119 +510,6 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
           <BarChart data={revenueSeries} />
         )}
       </Section>
-
-      {/* Booking requests */}
-      <Section
-        id="requests"
-        title="Booking requests"
-        description="Incoming requests for your packages — accept or reject them."
-        action={
-          pending.length > 0 ? (
-            <span className="rounded-full bg-[#fef3c7] px-3 py-1 font-heading text-[12px] font-semibold text-[#92400e]">
-              {pending.length} pending
-            </span>
-          ) : undefined
-        }
-      >
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={requestColumns}
-            rows={pending}
-            rowKey={(booking) => booking._id}
-            minWidth={720}
-            emptyIcon={Inbox}
-            emptyTitle="No pending requests"
-            emptyDescription="New booking requests for your packages will appear here."
-          />
-        )}
-      </Section>
-
-      {/* Completed events */}
-      <Section
-        id="events"
-        title="Completed events"
-        description="Events you have marked as completed."
-      >
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={eventColumns}
-            rows={completed}
-            rowKey={(booking) => booking._id}
-            minWidth={720}
-            emptyIcon={BadgeCheck}
-            emptyTitle="No completed events yet"
-            emptyDescription="Events you advance to Completed will be listed here."
-          />
-        )}
-      </Section>
-
-      {/* My packages */}
-      <Section
-        id="packages"
-        title="My packages"
-        description="Packages you publish for customers to browse."
-        action={
-          <Link
-            href="/packages"
-            className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
-          >
-            View public page
-          </Link>
-        }
-      >
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={packageColumns}
-            rows={packages}
-            rowKey={(pkg) => String(pkg._id)}
-            minWidth={680}
-            emptyIcon={Package}
-            emptyTitle="No packages yet"
-            emptyDescription="Packages assigned to your account will appear here."
-          />
-        )}
-      </Section>
-
-      {/* Payments */}
-      <Section id="payments" title="Payments" description="Payments received for your events.">
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={paymentColumns}
-            rows={payments}
-            rowKey={(payment) => payment._id}
-            minWidth={600}
-            emptyIcon={Wallet}
-            emptyTitle="No payments yet"
-            emptyDescription="Payments for your completed events will be listed here."
-          />
-        )}
-      </Section>
-
-      <ProfileEditor user={user} />
     </div>
   );
 }

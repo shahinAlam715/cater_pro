@@ -32,6 +32,7 @@ import {
   shortId,
   type Column,
 } from "@/components/dashboard/dashboard-parts";
+import { useDashboardNav } from "@/components/dashboard/dashboard-nav";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,16 +47,18 @@ type CustomerData = {
 const EXPLORE_LIMIT = 6;
 
 /**
- * Customer dashboard (`Customer Dashboard.pdf` + `Customer My Bookings.pdf`):
- * KPI tiles, an Explore Packages grid (the sidebar's Explore item anchors
- * here), the My Bookings table (View/Cancel — no Pay row buttons; payment
- * happens on the booking details page), and the editable profile.
+ * Customer dashboard (`Customer Dashboard.pdf` + `Customer My Bookings.pdf`)
+ * — **tab-style views**: the sidebar swaps the panel below between
+ * Overview (KPIs), Explore Packages (card grid), My Bookings (View/Cancel
+ * table, no Pay row buttons — payment happens on the booking details page),
+ * and the editable Profile.
  */
 export function CustomerDashboard({ user }: { user: UserProfile }) {
   const [data, setData] = useState<CustomerData | null>(null);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const { active } = useDashboardNav();
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -179,6 +182,12 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
 
   const loading = data === null && !failed;
 
+  // Profile only needs the session user — available even while the rest
+  // of the dashboard data is loading or failed.
+  if (active === "profile") {
+    return <ProfileEditor user={user} />;
+  }
+
   if (failed) {
     return (
       <div className="space-y-6">
@@ -202,6 +211,71 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
       </div>
     );
   }
+
+  /* ---------------- Explore Packages ---------------- */
+
+  if (active === "explore") {
+    return (
+      <Section
+        id="explore"
+        title="Explore Packages"
+        description="Browse catering packages and book your next event."
+        action={
+          <Link
+            href="/packages"
+            className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
+          >
+            View all packages
+          </Link>
+        }
+      >
+        {loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+            {[0, 1, 2].map((row) => (
+              <PackageCardSkeleton key={row} />
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {explore.map((pkg) => (
+              <PackageCard key={String(pkg._id)} pkg={pkg} />
+            ))}
+          </div>
+        )}
+      </Section>
+    );
+  }
+
+  /* ---------------- My Bookings ---------------- */
+
+  if (active === "mybookings") {
+    return (
+      <Section
+        id="mybookings"
+        title="My Bookings"
+        description="Every booking request you have sent to catering managers."
+      >
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={columns}
+            rows={rows}
+            rowKey={(booking) => booking._id}
+            minWidth={880}
+            emptyTitle="No bookings yet"
+            emptyDescription="Booking requests you send to catering managers will appear here."
+          />
+        )}
+      </Section>
+    );
+  }
+
+  /* ---------------- Overview (default) ---------------- */
 
   return (
     <div className="space-y-6">
@@ -241,61 +315,6 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
           </>
         )}
       </div>
-
-      {/* Explore Packages — the sidebar's Explore item anchors here */}
-      <Section
-        id="explore"
-        title="Explore Packages"
-        description="Browse catering packages and book your next event."
-        action={
-          <Link
-            href="/packages"
-            className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
-          >
-            View all packages
-          </Link>
-        }
-      >
-        {loading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-            {[0, 1, 2].map((row) => (
-              <PackageCardSkeleton key={row} />
-            ))}
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {explore.map((pkg) => (
-              <PackageCard key={String(pkg._id)} pkg={pkg} />
-            ))}
-          </div>
-        )}
-      </Section>
-
-      {/* My Bookings (`Customer My Bookings.pdf`) */}
-      <Section
-        id="mybookings"
-        title="My Bookings"
-        description="Every booking request you have sent to catering managers."
-      >
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={columns}
-            rows={rows}
-            rowKey={(booking) => booking._id}
-            minWidth={880}
-            emptyTitle="No bookings yet"
-            emptyDescription="Booking requests you send to catering managers will appear here."
-          />
-        )}
-      </Section>
-
-      <ProfileEditor user={user} />
     </div>
   );
 }
