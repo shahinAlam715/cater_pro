@@ -57,10 +57,24 @@
 // }
 
 
+import cors from "cors";
 import express, { type Express, type Request, type Response } from 'express';
 import router from './route/server.js';
 
 const app: Express = express();
+
+// The browser calls the API cross-origin from the Next.js dev server, so CORS
+// must answer preflights for the web origin with credentials (session cookies).
+// WEB_ORIGIN mirrors the old config/env.ts default (see the commented block below).
+app.use(
+  cors({
+    origin: [process.env.WEB_ORIGIN ?? "http://localhost:3000"],
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    maxAge: 600,
+  }),
+);
 
 app.use('/api/v1', router);
 

@@ -7,7 +7,7 @@ error envelope) but **parts of it are now stale** — trust the code.
 
 ## ⚠ API is mid-refactor — several commands fail, and it is not your fault
 
-Verified 2026-12-19. `apps/api/src/lib/*` (auth, db, http, jwt, logger, users) was
+Verified 2026-12-20. `apps/api/src/lib/*` (auth, db, http, jwt, logger, users) was
 **deleted**, and `src/config/env.ts` is **fully commented out**, but 10 files still
 import them (all of `src/middleware/*`, `modules/{auth,health,users}`, `seed/`,
 and 2 test files).
@@ -16,10 +16,10 @@ and 2 test files).
 | --- | --- |
 | `npm run lint` | ✅ passes |
 | `npm run typecheck --workspace @caterpro/web` | ✅ passes |
-| `npm run typecheck` / `npm run build` | ❌ 34 errors in `apps/api` |
-| `npm test` | ❌ 2 of 4 files fail at import (9 tests pass) |
-| `npm run seed` | ❌ fails |
-| API runtime (`npx tsx src/index.ts`) | ✅ boots + connects to Atlas |
+| `npm run typecheck` / `npm run build` | ❌ ~21 errors in `apps/api` (all missing-module from the deleted `lib/`; count shrinks as the refactor progresses) |
+| `npm test` | ❌ 2 of 4 files fail at import: `tests/jwt.test.ts` (`src/lib/jwt.js`), `tests/integration/api.test.ts` (`src/lib/db.js`). 9 tests pass. |
+| `npm run seed` | ❌ fails (imports `lib/`) |
+| API runtime (`npx tsx src/index.ts`) | ✅ boots + connects to Atlas (verified) |
 
 The old implementations are preserved as **commented-out blocks** in `app.ts`,
 `index.ts`, and `env.ts` — the live code is the un-commented block at the *bottom*
@@ -51,9 +51,12 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   **not** `MONGODB_URI` — even though `.env.example` and the README still
   document `MONGODB_URI`. Missing creds throw at import; creds are
   `encodeURIComponent`-ed on purpose (special chars in the password).
-- **Port mismatch:** `index.ts` hardcodes `app.listen(5000)`, but the web client
-  defaults to `http://localhost:4000` (`apps/web/src/lib/api.ts`, override with
-  `NEXT_PUBLIC_API_URL`). README also says 4000. Web→API calls fail until aligned.
+- **Ports + CORS are now aligned:** `index.ts` listens on `PORT ?? 4000`
+  (matches the web client's `NEXT_PUBLIC_API_URL` default and the README), and
+  the live `app.ts` mounts `cors()` allowing `WEB_ORIGIN` (default
+  `http://localhost:3000`) with credentials — without that, browser fetches
+  from the Next dev server fail. The old `env.WEB_ORIGIN` config is still in the
+  commented block; don't re-wire `env.ts` to get it.
 - **API is ESM with `moduleResolution: "NodeNext"`** — relative imports need
   explicit `.js` extensions (`import { getDb } from "./db.js"`) even in `.ts`
   files. Match the existing style.
@@ -70,12 +73,36 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
 - `app.ts` mounts **only** `GET /` (`Hello World!`) and `/api/v1` from
   `src/route/server.ts`. The auth/rbac/users/health routers exist but are
   **not mounted** — those endpoints are currently unreachable.
+- Live endpoints: `GET /api/v1/{services,users,bookings,payments}` — all four
+  do real Mongo reads (`dataBase.collection(...)` in the `*.model.ts` files);
+  nothing writes yet. (`services.service.ts`'s old hardcoded fake data is gone.)
+- Response shapes currently **differ per module**: `services` returns the
+  paginated envelope `{ data, total, page, limit, totalPages }` (validated query:
+  `search`, `category`, `featured=true|false`, `minPrice`, `maxPrice`,
+  `sort=price_asc|price_desc`, `page`, `limit` — schema in `packages/shared`,
+  errors as `VALIDATION_ERROR`); `users`/`bookings`/`payments` still return bare
+  `{ data }`. The `CateringPackage` type is in `packages/shared` (model
+  re-exports it) — the web pages consume it directly.
+- `GET /api/v1/services/:id` returns
+  `{ data: { package, manager } }` — the service joins `managerId` → `users`
+  for the public business profile (`manager: null` if the account is gone).
+  Unknown id →404 `NOT_FOUND`, id >64 chars →400.
+- **`services._id` / `users._id` / `managerId` are MIXED types** — legacy docs
+  store plain strings, batch-inserted newer docs store ObjectIds. Lookups must
+  try the string first, then `new ObjectId(id)` (see `findPackageById` /
+  `findManager` in `services.service.ts`); a string-only lookup makes new
+  packages404 "Package not found". All15 demo packages' `managerId`s point at
+  the2 real manager users (`676b...0002` Rahim / `676b...0003` Karim).
+- Menu items mostly ship **without `image`** — the detail page falls back to
+  per-category Unsplash photos (`CATEGORY_IMAGES` in
+  `apps/web/src/components/packages/package-detail.tsx`, URLs verified live).
+  If you add menu images, keep them on `images.unsplash.com` (the only allowed
+  host in `next.config.ts`).
 - New feature modules follow `src/modules/<name>/`:
   `service.route.ts` → `services.controler.ts` → `services.service.ts` →
   `services.model.ts`. **`controler` is misspelled in the real filename** — match
-  it (or rename all four together, don't half-fix it).
-- `services.service.ts` returns **hardcoded fake data**; no DB access yet.
-  The only live endpoint is `GET /api/v1/services`.
+  it (or rename all four together, don't half-fix it). Note the directory is
+  `modules/service` (singular) while its files are `services.*`.
 - Error envelope for API errors:
   `{ "error": { "code", "message", "details" } }`, codes in `packages/shared`.
 
@@ -93,6 +120,12 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
 
 ## Web (Next.js 16)
 
+- Public pages: `/` (landing), `/packages` (grid + search/category/price/sort/
+  pagination, `limit=8`), `/packages/[id]` (detail + menu + manager card). All
+  data is fetched **client-side** via `api.get()` from `lib/api.ts` — there are
+  no server-side data fetches yet, so page titles for `/packages/[id]` fall back
+  to the root metadata. Cards are shared:
+  `components/packages/package-card.tsx` (`PackageCard` + `PackageCardSkeleton`).
 - Breaking changes vs. your training data — read
   `node_modules/next/dist/docs/` (resolved from `apps/web/`, not repo root)
   before writing Next code.

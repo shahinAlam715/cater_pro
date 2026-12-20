@@ -1,43 +1,11 @@
 import { dataBase } from "../../config/db.js";
 
-export type CateringCategory =
-  | "Wedding Catering"
-  | "Corporate Catering"
-  | "Birthday Catering"
-  | "Outdoor Catering"
-  | "Family Gathering";
+import type { CateringPackage, PackageCategory } from "@caterpro/shared";
 
-export type PackageStatus = "pending" | "approved" | "rejected";
+/** Package shape lives in `@caterpro/shared` so web and API can't drift apart. */
+export type { CateringPackage, FoodCategory, MenuItem, PackageStatus } from "@caterpro/shared";
 
-export type FoodCategory =
-  | "Appetizer"
-  | "Main Course"
-  | "Dessert"
-  | "Beverage";
-
-export interface MenuItem {
-  name: string;
-  image?: string;
-  description: string;
-  category: FoodCategory;
-}
-
-export interface CateringPackage {
-    _id: string;
-  name: string;
-  description: string;
-  category: CateringCategory;
-  image: string;
-  pricePerPerson: number;
-  minimumGuests: number;
-  menuItems: MenuItem[];
-  additionalInformation?: string;
-  managerId: string;
-  status: PackageStatus;
-  isFeatured: boolean;
-  isAvailable: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-}
+/** Category values come from `@caterpro/shared` (same source as web filters). */
+export type CateringCategory = PackageCategory;
 
 export const serviceCollection = dataBase.collection<CateringPackage>("services")

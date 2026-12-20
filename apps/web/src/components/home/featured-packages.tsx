@@ -1,44 +1,59 @@
-import Image from "next/image";
+"use client";
+
 import Link from "next/link";
+import { ChefHat, RotateCcw, WifiOff } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import type { CateringPackage, PaginatedResponse } from "@caterpro/shared";
 
 import { FadeIn } from "@/components/anim/fade-in";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
+import { api } from "@/lib/api";
 
-const PACKAGES = [
-  {
-    name: "Royal Wedding Feast",
-    price: "৳850",
-    meta: "/ person · min 100 guests",
-    image:
-      "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=700&q=80",
-    alt: "Festive biryani served in a copper bowl for a wedding feast",
-  },
-  {
-    name: "Executive Lunch Box",
-    price: "৳320",
-    meta: "/ person · min 30 guests",
-    image:
-      "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=700&q=80",
-    alt: "Healthy executive lunch bowl with grilled salmon and vegetables",
-  },
-  {
-    name: "Birthday Pasta Party",
-    price: "৳450",
-    meta: "/ person · min 40 guests",
-    image:
-      "https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=700&q=80",
-    alt: "Pasta dish prepared for a birthday party",
-  },
-  {
-    name: "Garden Grill Outdoor",
-    price: "৳600",
-    meta: "/ person · min 50 guests",
-    image:
-      "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=700&q=80",
-    alt: "Grilled meat platter for an outdoor garden event",
-  },
-] as const;
+/** Featured packages shown on the home page — the API caps the list at 4. */
+const FEATURED_QUERY = "/api/v1/services?featured=true&limit=4";
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; packages: CateringPackage[] };
 
 export function FeaturedPackages() {
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    api
+      .get<PaginatedResponse<CateringPackage>>(FEATURED_QUERY)
+      .then((result) => {
+        if (!cancelled) setState({ status: "ready", packages: result.data });
+      })
+      .catch(() => {
+        if (!cancelled) setState({ status: "error" });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  const retry = () => {
+    setState({ status: "loading" });
+    setReloadKey((key) => key + 1);
+  };
+
+  const allPackagesButton = (
+    <Link
+      href="/packages"
+      className="inline-block rounded-lg border border-[#509101] px-6 py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-[#509101] transition-colors hover:bg-[#509101] hover:text-white"
+    >
+      View All Catering Packages
+    </Link>
+  );
+
   return (
     <section id="packages" className="pb-12 pt-0">
       <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-12">
@@ -47,38 +62,57 @@ export function FeaturedPackages() {
             Featured Catering Packages
           </h2>
 
-          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {PACKAGES.map((pkg) => (
-              <article
-                key={pkg.name}
-                className="overflow-hidden rounded-2xl bg-[#f3f3f3]"
-              >
-                <div className="relative aspect-[15/8] w-full bg-[#e6eddd]">
-                  <Image
-                    src={pkg.image}
-                    alt={pkg.alt}
-                    fill
-                    sizes="(min-width: 1024px) 280px, (min-width: 640px) 50vw, 100vw"
-                    className="object-cover"
-                  />
-                </div>
-                <div className="px-3.5 pb-3.5 pt-3">
-                  <h3 className="font-heading text-[16px] font-semibold leading-[1.26] text-[#0a0a0a]">
-                    {pkg.name}
-                  </h3>
-                  <p className="mt-[3px] font-heading text-[14px] font-medium leading-[1.26] text-[#666666]">
-                    <span className="text-[#5c5c5c]">{pkg.price}</span> {pkg.meta}
-                  </p>
-                  <Link
-                    href="/register"
-                    className="mt-[10px] block rounded-lg bg-[#509101] py-2.5 text-center font-heading text-[14px] font-semibold leading-[1.4] text-white transition-colors hover:bg-[#457f01]"
+          {state.status === "loading" && (
+            <div
+              className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4"
+              aria-busy="true"
+              aria-label="Loading featured packages"
+            >
+              {Array.from({ length: 4 }).map((_, index) => (
+                <PackageCardSkeleton key={index} />
+              ))}
+            </div>
+          )}
+
+          {state.status === "error" && (
+            <div className="mt-5">
+              <EmptyState
+                icon={WifiOff}
+                title="Couldn't load featured packages"
+                description="The server didn't respond. Check that the API is running, then try again."
+                action={
+                  <button
+                    type="button"
+                    onClick={retry}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
                   >
-                    View Details
-                  </Link>
-                </div>
-              </article>
-            ))}
-          </div>
+                    <RotateCcw className="size-4" aria-hidden="true" />
+                    Try again
+                  </button>
+                }
+              />
+            </div>
+          )}
+
+          {state.status === "ready" && state.packages.length === 0 && (
+            <div className="mt-5">
+              <EmptyState
+                icon={ChefHat}
+                title="No featured packages yet"
+                description="Featured catering packages will appear here as soon as they are published."
+              />
+            </div>
+          )}
+
+          {state.status === "ready" && state.packages.length > 0 && (
+            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {state.packages.map((pkg) => (
+                <PackageCard key={pkg._id} pkg={pkg} />
+              ))}
+            </div>
+          )}
+
+          <div className="mt-7 flex justify-center">{allPackagesButton}</div>
         </FadeIn>
       </div>
     </section>
