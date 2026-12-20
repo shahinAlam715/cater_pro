@@ -1,40 +1,42 @@
+import { createApp } from "./app.js";
+import { getEnv } from "./config/env.js";
+import { closeDb, connectDb } from "./lib/db.js";
+import { logger } from "./lib/logger.js";
 
-
-import app from "./app.js";
-import { connectToMongoDB, disconnectFromMongoDB } from "./config/db.js";
-
-// Default matches the web client (lib/api.ts), README, and the old env.ts
-// schema — all say 4000. Override with PORT when needed.
-const PORT = Number(process.env.PORT ?? 4000);
-
+/**
+ * API entrypoint: validate env -> connect MongoDB -> start Express
+ * with graceful shutdown.
+ */
 async function main(): Promise<void> {
-  // Connect first: if Mongo is unreachable we fail fast instead of accepting
-  // traffic we cannot serve.
-  await connectToMongoDB();
+  const env = getEnv();
+  logger.info(`Connecting to MongoDB…`);
+  await connectDb();
+  logger.info("MongoDB connected.");
 
-  const server = app.listen(PORT, () => {
-    console.log(`CaterPro API listening on http://localhost:${PORT}`);
+  const app = createApp();
+
+  const server = app.listen(env.PORT, () => {
+    logger.info(`CaterPro API listening on http://localhost:${env.PORT}`);
+    logger.info(`Health check: http://localhost:${env.PORT}/api/health`);
   });
 
   let shuttingDown = false;
   const shutdown = (signal: string): void => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`${signal} received — shutting down…`);
+    logger.info(`${signal} received — shutting down…`);
 
     const forceExit = setTimeout(() => {
-      console.error('Forced shutdown after 10s grace period.');
+      logger.error("Forced shutdown after 10s grace period.");
       process.exit(1);
     }, 10_000);
     forceExit.unref();
 
     server.close(() => {
-      void disconnectFromMongoDB()
-        .catch(() => undefined)
-        .finally(() => {
-          console.log('Shutdown complete.');
-          process.exit(0);
-        });
+      void closeDb().finally(() => {
+        logger.info("Shutdown complete.");
+        process.exit(0);
+      });
     });
   };
 
@@ -43,6 +45,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error("API failed to start.", error);
+  logger.error("API failed to start.", error);
   process.exit(1);
 });

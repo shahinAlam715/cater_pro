@@ -5,26 +5,27 @@ App Router), `packages/shared` (Zod schemas, roles, API types — single source 
 truth). `README.md` documents the milestone-1 design (auth flow, RBAC matrix,
 error envelope) but **parts of it are now stale** — trust the code.
 
-## ⚠ API is mid-refactor — several commands fail, and it is not your fault
+## Status — all commands green (verified 2026-12-20)
 
-Verified 2026-12-20. `apps/api/src/lib/*` (auth, db, http, jwt, logger, users) was
-**deleted**, and `src/config/env.ts` is **fully commented out**, but 10 files still
-import them (all of `src/middleware/*`, `modules/{auth,health,users}`, `seed/`,
-and 2 test files).
+Auth was mid-refactor (`src/lib/*` deleted, `config/env.ts` commented out).
+It has been **restored** — recovered from git history (commit `d81214a`,
+original milestone-1 code) and adapted — and the booking feature was built on
+top of it. The old commented-out blocks are gone; each file has one live
+implementation.
 
 | Command | State |
 | --- | --- |
 | `npm run lint` | ✅ passes |
-| `npm run typecheck --workspace @caterpro/web` | ✅ passes |
-| `npm run typecheck` / `npm run build` | ❌ ~21 errors in `apps/api` (all missing-module from the deleted `lib/`; count shrinks as the refactor progresses) |
-| `npm test` | ❌ 2 of 4 files fail at import: `tests/jwt.test.ts` (`src/lib/jwt.js`), `tests/integration/api.test.ts` (`src/lib/db.js`). 9 tests pass. |
-| `npm run seed` | ❌ fails (imports `lib/`) |
-| API runtime (`npx tsx src/index.ts`) | ✅ boots + connects to Atlas (verified) |
+| `npm run typecheck` (api+shared) / `--workspace @caterpro/web` | ✅ 0 errors |
+| `npm run build` | ✅ shared → api → web |
+| `npm test` | ✅ 14 pass, 13 skipped (integration suite skips without local MongoDB) |
+| `npm run seed` | ✅ creates `admin` / `manager1` / `manager2` / `customer` @caterpro.dev |
+| API runtime (`npx tsx watch src/index.ts`, :4000) | ✅ boots + connects to Atlas |
 
-The old implementations are preserved as **commented-out blocks** in `app.ts`,
-`index.ts`, and `env.ts` — the live code is the un-commented block at the *bottom*
-of each file. Ask before restoring `lib/` or re-wiring `env.ts`; this is the
-user's in-progress refactor, not a bug to sweep up unasked.
+Live auth surface (all verified with curl):
+`/api/auth/*` (Better Auth), `POST /api/token`, `GET /api/users/me`,
+`PATCH /api/admin/users/:id/role`, `GET /api/health`, `GET /api/rbac/{admin,manager,customer}`.
+
 
 ## Commands (from repo root)
 
@@ -45,59 +46,81 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   `dist/`; no tsconfig path mapping). Editing `packages/shared` without
   `npm run build:shared` makes typecheck/tests/web silently use a stale build.
   `typecheck` and `dev` build it for you; **`npm test` and `dev:web` do not**.
-- **`apps/api/src/config/db.ts` loads `.env` itself** (dotenv, resolved relative
-  to that file) — nothing else does, since `env.ts`'s loader is commented out.
-  It reads **`MONGODB_USER` / `MONGODB_PASS`** (Atlas, `authSource=admin`),
-  **not** `MONGODB_URI` — even though `.env.example` and the README still
-  document `MONGODB_URI`. Missing creds throw at import; creds are
-  `encodeURIComponent`-ed on purpose (special chars in the password).
-- **Ports + CORS are now aligned:** `index.ts` listens on `PORT ?? 4000`
-  (matches the web client's `NEXT_PUBLIC_API_URL` default and the README), and
-  the live `app.ts` mounts `cors()` allowing `WEB_ORIGIN` (default
-  `http://localhost:3000`) with credentials — without that, browser fetches
-  from the Next dev server fail. The old `env.WEB_ORIGIN` config is still in the
-  commented block; don't re-wire `env.ts` to get it.
+- **`config/env.ts` is live again** (restored from git history) and loads
+  `.env` itself; `config/db.ts` also loads it (dotenv is idempotent, either can
+  run first). The schema requires `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`,
+  `WEB_ORIGIN`, `JWT_SECRET` (≥32 chars) — all present in `apps/api/.env`.
+  **`MONGODB_URI` was deliberately dropped from the schema**: Atlas creds are
+  `MONGODB_USER` / `MONGODB_PASS` read by `config/db.ts` (`authSource=admin`,
+  creds `encodeURIComponent`-ed on purpose). `.env.example`/README still mention
+  `MONGODB_URI` — ignore them for dev.
+- **`lib/db.ts` picks its connection at `connectDb()`**: `MONGODB_URI` set
+  (only the test suite sets it) → dedicated client to that URI (local test db);
+  unset (dev/prod) → borrows `config/db.ts`'s Atlas client and its `cater_pro`
+  database, so Better Auth and every model share one DB. It never closes the
+  borrowed client itself (`closeDb()` delegates to `disconnectFromMongoDB()`).
 - **API is ESM with `moduleResolution: "NodeNext"`** — relative imports need
   explicit `.js` extensions (`import { getDb } from "./db.js"`) even in `.ts`
   files. Match the existing style.
 - **Tests need local MongoDB** at `mongodb://127.0.0.1:27017`. The integration
-  suite is written to skip without it (`describe.skipIf` in
-  `tests/integration/api.test.ts`), but it currently fails at import before
-  reaching that logic. Vitest injects all env itself (`vitest.config.ts`), so
-  unit tests need no `.env`.
+  suite now imports cleanly and skips without it (`describe.skipIf` in
+  `tests/integration/api.test.ts` + a `mongoAvailable()` probe). Vitest injects
+  all env itself (`vitest.config.ts`), so unit tests need no `.env`.
 - **No CI** — lint/typecheck/test are local-only; run them yourself before
   claiming work is verified.
 
 ## API structure (current)
 
-- `app.ts` mounts **only** `GET /` (`Hello World!`) and `/api/v1` from
-  `src/route/server.ts`. The auth/rbac/users/health routers exist but are
-  **not mounted** — those endpoints are currently unreachable.
-- Live endpoints: `GET /api/v1/{services,users,bookings,payments}` — all four
-  do real Mongo reads (`dataBase.collection(...)` in the `*.model.ts` files);
-  nothing writes yet. (`services.service.ts`'s old hardcoded fake data is gone.)
-- Response shapes currently **differ per module**: `services` returns the
-  paginated envelope `{ data, total, page, limit, totalPages }` (validated query:
-  `search`, `category`, `featured=true|false`, `minPrice`, `maxPrice`,
-  `sort=price_asc|price_desc`, `page`, `limit` — schema in `packages/shared`,
-  errors as `VALIDATION_ERROR`); `users`/`bookings`/`payments` still return bare
-  `{ data }`. The `CateringPackage` type is in `packages/shared` (model
-  re-exports it) — the web pages consume it directly.
-- `GET /api/v1/services/:id` returns
-  `{ data: { package, manager } }` — the service joins `managerId` → `users`
-  for the public business profile (`manager: null` if the account is gone).
-  Unknown id →404 `NOT_FOUND`, id >64 chars →400.
-- **`services._id` / `users._id` / `managerId` are MIXED types** — legacy docs
-  store plain strings, batch-inserted newer docs store ObjectIds. Lookups must
-  try the string first, then `new ObjectId(id)` (see `findPackageById` /
-  `findManager` in `services.service.ts`); a string-only lookup makes new
-  packages404 "Package not found". All15 demo packages' `managerId`s point at
-  the2 real manager users (`676b...0002` Rahim / `676b...0003` Karim).
-- Menu items mostly ship **without `image`** — the detail page falls back to
-  per-category Unsplash photos (`CATEGORY_IMAGES` in
-  `apps/web/src/components/packages/package-detail.tsx`, URLs verified live).
-  If you add menu images, keep them on `images.unsplash.com` (the only allowed
-  host in `next.config.ts`).
+- `app.ts` exports **`createApp()`** (factory — call it *after* `connectDb()`;
+  `index.ts` does) and mounts, in order: CORS → Better Auth `/api/auth/*`
+  (**before** `express.json()`) → `express.json` → `GET /api/health` →
+  `POST /api/token` → `GET /api/users/me` → `PATCH /api/admin/users/:id/role`
+  → `/api/rbac/*` → `/api/v1/*` (from `route/server.ts`) → `GET /` → 404 →
+  error handler. Tests import `{ createApp }` from `app.js`.
+- **Auth**: Better Auth with `mongodbAdapter(getDb())` and
+  `user.modelName: "users"` — **auth accounts and app profiles share ONE
+  `users` collection** (`lib/users.ts` reads it too). `role` is an
+  `additionalFields` entry with `input: false` + default `customer`, so sign-up
+  bodies can never supply a role. `POST /api/token` exchanges a session cookie
+  (or existing bearer) for a short-lived JWT; `GET /api/users/me` returns the
+  `UserProfile`. `lib/db.ts` owns the connection (see Gotchas).
+- Live `/api/v1` endpoints: `GET /services` (paginated envelope, validated
+  query), `GET /services/:id` (`{ data: { package, manager } }`), `GET /users`
+  (bare `{ data }`), `GET|POST /bookings`, `GET /bookings/:id`,
+  `PATCH /bookings/:id/cancel`, `PATCH /bookings/:id/status`,
+  `POST /bookings/:id/pay`, `GET /payments`.
+- **Bookings are fully authenticated** — every route runs behind
+  `protectedHandler`. Ownership: customers see/cancel/pay their own bookings,
+  the owning manager (from `booking.managerId`) advances status, admins can do
+  everything. Money rules live in `bookings.service.ts`: `pricePerPerson` comes
+  from the package doc, `totalAmount = pricePerPerson × guestCount` is computed
+  server-side (`createBookingSchema` has **no amount fields**, so client input
+  can't affect it), guests must be ≥ `minimumGuests`, cancel only while
+  `pending`, pay only when `bookingStatus === "completed"` (writes a
+  `payments` record with a mock `TXN-…` id, `paymentMethod: "simulated"`, and
+  flips `paymentStatus` to `paid`).
+- Response shapes **differ per module**: `services` returns
+  `{ data, total, page, limit, totalPages }`; `users`, `bookings`, `payments`
+  return bare `{ data }` (bookings create returns `201`).
+- **`services._id` / `users._id` / `managerId` / `bookings._id` are MIXED
+  types** — legacy docs store plain strings, newer docs store ObjectIds. Every
+  lookup must try the string first, then `new ObjectId(id)` (see
+  `findPackageById` / `findManager` in `services.service.ts`,
+  `findBookingById` in `bookings.service.ts`, `findUserById` in
+  `lib/users.ts`); a string-only lookup makes new docs404.
+- **All15 demo packages' `managerId`s point at the seeded manager auth
+  accounts** (`manager1@caterpro.dev` / `manager2@caterpro.dev` — the accounts
+  `npm run seed` creates), with Rahim's/Karim's business profiles copied onto
+  them so package cards still show "Royal Feast Catering" / "Taste Paradise
+  Catering". The legacy profile docs `676b...0002`/`676b...0003` were kept
+  (nothing deleted) but nothing references them anymore. This re-point is what
+  makes "the owning manager advances the booking" work end-to-end.
+- Menu items mostly ship **without `image`** — pages fall back to per-category
+  Unsplash photos (`menuItemImage()` in
+  `apps/web/src/components/packages/menu-images.ts`, URLs verified live; used
+  by both the package detail and booking details pages). If you add menu
+  images, keep them on `images.unsplash.com` (the only allowed host in
+  `next.config.ts`).
 - New feature modules follow `src/modules/<name>/`:
   `service.route.ts` → `services.controler.ts` → `services.service.ts` →
   `services.model.ts`. **`controler` is misspelled in the real filename** — match
@@ -121,11 +144,56 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
 ## Web (Next.js 16)
 
 - Public pages: `/` (landing), `/packages` (grid + search/category/price/sort/
-  pagination, `limit=8`), `/packages/[id]` (detail + menu + manager card). All
-  data is fetched **client-side** via `api.get()` from `lib/api.ts` — there are
-  no server-side data fetches yet, so page titles for `/packages/[id]` fall back
-  to the root metadata. Cards are shared:
-  `components/packages/package-card.tsx` (`PackageCard` + `PackageCardSkeleton`).
+  pagination, `limit=8`), `/packages/[id]` (detail + menu + manager card),
+  `/packages/[id]/book` (booking form from `Booking Details.pdf`). Booking
+  details page: `/dashboard/customer/bookings/[id]` (details + progress
+  tracker + cancel/pay); dashboard home: `/dashboard`. All data is fetched **client-side** via `api.get()` from
+  `lib/api.ts` — there are no server-side data fetches yet. Pages that export
+  their own `metadata` get a specific `<title>` (`/packages`,
+  `/packages/[id]/book`, `/dashboard/customer/bookings/[id]`); `/packages/[id]`
+  falls back to the root metadata. Cards are
+  shared: `components/packages/package-card.tsx` (`PackageCard` +
+  `PackageCardSkeleton`).
+- Dashboard (`/dashboard`) is **role-based**, designed after the PDFs in
+  `apps/web/public` (`Customer / Manager / Admin Dashboard.pdf`):
+  `app/dashboard/page.tsx` switches on `user.role` between
+  `components/dashboard/{customer,manager,admin}-dashboard.tsx`. Shared pieces
+  (KPI `StatCard`, `Section` anchors, `DataTable`, `BarChart`,
+  `DashboardHeader`, `ProfileSection`, money/date/`shortId` helpers) live in
+  `components/dashboard/dashboard-parts.tsx`.
+  - **Layout** (`app/dashboard/layout.tsx`): left sidebar where the logo used
+    to be — round `UserAvatar` (`components/auth/user-avatar.tsx`, default
+    person-glyph fallback when `user.image` is missing) → username → **Back to
+    home page**, then the role's nav (customer: Overview/Explore Packages/My
+    Bookings/Profile; manager adds Packages/Booking Requests/Confirmed
+    Events/Payments; admin adds Managers/Customers/Categories/All
+    Bookings/Transactions). Nav items are `#section` anchors on `/dashboard`
+    (highlighting is click-driven) except **Explore Packages** → `/packages`.
+    On mobile the sidebar becomes a top block with a horizontal scroll nav;
+    the content header keeps the role badge + Sign out.
+  - **Data** (all client-side): customer → `GET /api/v1/bookings` (stats,
+    recent-bookings table with row-level Pay now/Cancel/View); manager →
+    bookings + `services?limit=100` filtered client-side by `managerId` +
+    `payments` filtered by `managerId` (Accept/Reject calls
+    `PATCH /bookings/:id/status`); admin → bookings + `users` + services +
+    payments (KPIs, revenue chart, most-popular packages, managers/customers/
+    packages/categories/tables).
+  - Booking list rows carry **`packageName` / `customerName`** — bulk-joined
+    in `listBookings()` (`bookings.service.ts`, mixed-id `$in`) so tables
+    need no N+1 fetches. `GET /api/v1/users` strips `password`
+    (`users.service.ts` projection) and `UserProfile.image` (Better Auth
+    `image`) feeds the avatar.
+- Booking flow: **Book This Package** (`components/packages/package-detail.tsx`)
+  → `/packages/[id]/book` (`components/bookings/booking-form.tsx` — validates
+  with `createBookingSchema` from shared, shows a display-only total preview,
+  requires auth with a sign-in/register prompt carrying `?next=`) → on success
+  `router.push` to `/dashboard/customer/bookings/[id]`
+  (`components/bookings/booking-details.tsx` — fetches
+  `GET /api/v1/bookings/:id`, renders `BookingProgress` +
+  `BookingStatusBadge` from `components/bookings/booking-status.tsx`, cancels
+  via `PATCH …/cancel` with an inline confirm, pays via `POST …/pay`). The
+  dashboard layout already redirects signed-out visitors to
+  `/login?next=…`.
 - Breaking changes vs. your training data — read
   `node_modules/next/dist/docs/` (resolved from `apps/web/`, not repo root)
   before writing Next code.

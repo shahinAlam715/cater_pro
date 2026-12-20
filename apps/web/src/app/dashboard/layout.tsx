@@ -1,15 +1,55 @@
 "use client";
 
-import { ChefHat, LogOut } from "lucide-react";
+import { ROLE_LABELS, type Role } from "@caterpro/shared";
+import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ROLE_LABELS } from "@caterpro/shared";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { UserAvatar } from "@/components/auth/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+
+interface NavItem {
+  label: string;
+  /** `/dashboard#section` anchors, or a real route (`/packages`). */
+  href: string;
+}
+
+/**
+ * Sidebar navigation per role — mirrors the menus in the dashboard PDFs
+ * (`apps/web/public/* Dashboard.pdf`). Anchor items scroll to sections on
+ * the dashboard home; `Explore Packages` goes to the public browser.
+ */
+const NAV: Record<Role, NavItem[]> = {
+  customer: [
+    { label: "Overview", href: "/dashboard#overview" },
+    { label: "Explore Packages", href: "/packages" },
+    { label: "My Bookings", href: "/dashboard#bookings" },
+    { label: "Profile", href: "/dashboard#profile" },
+  ],
+  manager: [
+    { label: "Overview", href: "/dashboard#overview" },
+    { label: "Packages", href: "/dashboard#packages" },
+    { label: "Booking Requests", href: "/dashboard#requests" },
+    { label: "Confirmed Events", href: "/dashboard#events" },
+    { label: "Payments", href: "/dashboard#payments" },
+    { label: "Profile", href: "/dashboard#profile" },
+  ],
+  admin: [
+    { label: "Overview", href: "/dashboard#overview" },
+    { label: "Managers", href: "/dashboard#managers" },
+    { label: "Customers", href: "/dashboard#customers" },
+    { label: "Packages", href: "/dashboard#packages" },
+    { label: "Categories", href: "/dashboard#categories" },
+    { label: "All Bookings", href: "/dashboard#bookings" },
+    { label: "Transactions", href: "/dashboard#transactions" },
+    { label: "Profile", href: "/dashboard#profile" },
+  ],
+};
 
 function DashboardSkeleton() {
   return (
@@ -33,6 +73,12 @@ function DashboardSkeleton() {
 /**
  * Authenticated shell for /dashboard/*.
  *
+ * Layout (per the dashboard PDFs): left sidebar with the signed-in user's
+ * round avatar → username → "Back to home page" (in place of the logo), then
+ * the role's navigation; content on the right with the role badge and sign
+ * out. On mobile the sidebar collapses to a top block with a horizontal,
+ * scrollable nav.
+ *
  * The proxy already redirected cookie-less visitors; this is the client-side
  * backstop that also handles expired/revoked sessions (the API rejects them,
  * `loadSession` returns null, and we send the user to /login).
@@ -40,6 +86,7 @@ function DashboardSkeleton() {
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { status, user, signOut } = useAuth();
   const router = useRouter();
+  const [active, setActive] = useState("overview");
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -57,38 +104,80 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     router.refresh();
   }
 
-  return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
-          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <ChefHat className="size-4" aria-hidden="true" />
-            </span>
-            <span className="hidden sm:inline">CaterPro</span>
-          </Link>
+  const nav = NAV[user.role];
 
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm leading-tight font-medium">{user.name}</p>
-              <p className="text-xs leading-tight text-muted-foreground">{user.email}</p>
-            </div>
+  return (
+    <div className="flex min-h-screen flex-col lg:flex-row">
+      {/* Sidebar — logo spot becomes the user's avatar block */}
+      <aside className="flex w-full shrink-0 flex-col gap-4 border-b border-[#eaeaea] bg-white px-4 py-4 lg:w-60 lg:gap-7 lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
+        <div className="flex items-center gap-3 lg:flex-col lg:items-start lg:gap-2">
+          <UserAvatar image={user.image} name={user.name} size="lg" />
+          <div className="min-w-0">
+            <p className="truncate font-heading text-[15px] font-semibold text-[#0a0a0a]">
+              {user.name}
+            </p>
+            <Link
+              href="/"
+              className="font-heading text-[13px] font-medium text-[#509101] underline-offset-2 hover:underline"
+            >
+              Back to home page
+            </Link>
+          </div>
+        </div>
+
+        <nav
+          aria-label="Dashboard"
+          className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:flex-col lg:gap-1.5 lg:overflow-x-visible lg:pb-0"
+        >
+          {nav.map((item) => {
+            const hash = item.href.includes("#") ? item.href.split("#")[1] : null;
+            const isActive = hash !== null && active === hash;
+
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                onClick={() => {
+                  if (hash) setActive(hash);
+                }}
+                className={cn(
+                  "shrink-0 rounded-lg px-3 py-2 font-heading text-[14px] font-medium whitespace-nowrap transition-colors",
+                  isActive
+                    ? "bg-[#509101] text-white"
+                    : "text-[#5c5c5c] hover:bg-[#f3f4f6] hover:text-[#0a0a0a]",
+                )}
+                aria-current={isActive ? "page" : undefined}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Content column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-[#eaeaea] bg-white px-4 py-3">
+          <p className="truncate font-heading text-[13px] text-[#666666] lg:hidden">
+            {user.email}
+          </p>
+          <div className="ml-auto flex items-center gap-2 sm:gap-3">
             <Badge variant="outline">{ROLE_LABELS[user.role]}</Badge>
             <Button variant="ghost" size="sm" onClick={() => void handleSignOut()}>
               <LogOut className="size-4" aria-hidden="true" />
               <span className="hidden sm:inline">Sign out</span>
             </Button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
 
-      <footer className="border-t py-4">
-        <p className="mx-auto max-w-6xl px-4 text-center text-sm text-muted-foreground">
-          © {new Date().getFullYear()} CaterPro
-        </p>
-      </footer>
+        <footer className="border-t border-[#eaeaea] py-4">
+          <p className="px-4 text-center font-heading text-[13px] text-[#666666]">
+            © {new Date().getFullYear()} CaterPro
+          </p>
+        </footer>
+      </div>
     </div>
   );
 }

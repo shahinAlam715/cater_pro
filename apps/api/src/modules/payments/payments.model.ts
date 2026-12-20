@@ -8,7 +8,9 @@ export type PaymentStatus =
 
 export type PaymentMethod =
   | "stripe"
-  | "sslcommerz";
+  | "sslcommerz"
+  /** Placeholder used while no gateway is configured (mock transaction id). */
+  | "simulated";
 
 export interface Payment {
   _id?: string;

@@ -1,86 +1,75 @@
-// import cors from "cors";
-// import express from "express";
-// import { toNodeHandler } from "better-auth/node";
-
-// import { getEnv } from "./config/env.js";
-// import { getAuth } from "./lib/auth.js";
-// import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
-// import { tokenRouter } from "./modules/auth/token.routes.js";
-// import { healthRouter } from "./modules/health/health.routes.js";
-// import { rbacRouter } from "./modules/rbac/rbac.routes.js";
-// import { usersRouter } from "./modules/users/users.routes.js";
-
-// /**
-//  * Express application factory.
-//  *
-//  * Middleware order matters:
-//  *  1. CORS — must answer preflights for both REST and auth routes.
-//  *  2. Better Auth handler — needs the raw request body, so it is mounted
-//  *     BEFORE express.json().
-//  *  3. Body parsers, routers, 404, central error handler.
-//  *
-//  * `createApp()` must be called after `connectDb()` because Better Auth is
-//  * constructed lazily with the live database handle.
-//  */
-// export function createApp(): express.Express {
-//   const env = getEnv();
-//   const auth = getAuth();
-
-//   const app = express();
-//   app.disable("x-powered-by");
-
-//   app.use(
-//     cors({
-//       origin: [env.WEB_ORIGIN],
-//       credentials: true,
-//       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-//       allowedHeaders: ["Content-Type", "Authorization"],
-//       maxAge: 600,
-//     }),
-//   );
-
-//   // Better Auth: /api/auth/* (sign-up, sign-in, session, sign-out, ...)
-//   app.all("/api/auth/*splat", toNodeHandler(auth));
-
-//   app.use(express.json({ limit: "1mb" }));
-
-//   // REST API
-//   app.use("/api/health", healthRouter);
-//   app.use("/api/token", tokenRouter);
-//   app.use("/api/users", usersRouter);
-//   app.use("/api/rbac", rbacRouter);
-
-//   app.use("/api", notFoundHandler);
-//   app.use(errorHandler);
-
-//   return app;
-// }
-
-
+import { toNodeHandler } from "better-auth/node";
 import cors from "cors";
-import express, { type Express, type Request, type Response } from 'express';
-import router from './route/server.js';
+import express, { type Express, type Request, type Response } from "express";
 
-const app: Express = express();
+import { getEnv } from "./config/env.js";
+import { getAuth } from "./lib/auth.js";
+import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { tokenRouter } from "./modules/auth/token.routes.js";
+import { healthRouter } from "./modules/health/health.routes.js";
+import { rbacRouter } from "./modules/rbac/rbac.routes.js";
+import { adminRouter, meRouter } from "./modules/users/profile.routes.js";
+import router from "./route/server.js";
 
-// The browser calls the API cross-origin from the Next.js dev server, so CORS
-// must answer preflights for the web origin with credentials (session cookies).
-// WEB_ORIGIN mirrors the old config/env.ts default (see the commented block below).
-app.use(
-  cors({
-    origin: [process.env.WEB_ORIGIN ?? "http://localhost:3000"],
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    maxAge: 600,
-  }),
-);
+/**
+ * Express application factory.
+ *
+ * Middleware order matters:
+ *  1. CORS — must answer preflights for both REST and auth routes.
+ *  2. Better Auth handler — needs the raw request body, so it is mounted
+ *     BEFORE express.json().
+ *  3. Body parsers, routers, 404, central error handler.
+ *
+ * `createApp()` must be called after `connectDb()` because Better Auth is
+ * constructed lazily with the live database handle.
+ *
+ * Route map:
+ *   /api/auth/*    Better Auth (sign-up, sign-in, session, sign-out, ...)
+ *   /api/health    liveness/readiness probe
+ *   /api/token     session cookie / bearer → short-lived JWT
+ *   /api/users/me  authenticated profile
+ *   /api/admin/*   admin-only role management
+ *   /api/rbac/*    role-gated capability checks
+ *   /api/v1/*      versioned REST (services, users, bookings, payments)
+ */
+export function createApp(): Express {
+  const env = getEnv();
+  const auth = getAuth();
 
-app.use('/api/v1', router);
+  const app = express();
+  app.disable("x-powered-by");
 
-app.get('/', (req: Request, res: Response) => {
-  res.send('Hello World!');
-});
+  app.use(
+    cors({
+      origin: [env.WEB_ORIGIN],
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization"],
+      maxAge: 600,
+    }),
+  );
 
-export default app
+  // Better Auth: /api/auth/* (sign-up, sign-in, session, sign-out, ...)
+  app.all("/api/auth/*splat", toNodeHandler(auth));
 
+  app.use(express.json({ limit: "1mb" }));
+
+  // REST API
+  app.use("/api/health", healthRouter);
+  app.use("/api/token", tokenRouter);
+  app.use("/api/users", meRouter);
+  app.use("/api", adminRouter);
+  app.use("/api/rbac", rbacRouter);
+  app.use("/api/v1", router);
+
+  app.get("/", (_req: Request, res: Response) => {
+    res.send("Hello World!");
+  });
+
+  app.use("/api", notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+export default createApp;

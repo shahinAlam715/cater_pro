@@ -86,6 +86,89 @@ export const packageIdParamSchema = z.object({
 
 export type PackageIdParam = z.infer<typeof packageIdParamSchema>;
 
+/* ------------------------------------------------------------------ */
+/* Bookings — creation, status transitions, and cancellation.          */
+/* ------------------------------------------------------------------ */
+
+/** Lifecycle of a booking request (display order = progress order). */
+export const BOOKING_STATUSES = [
+  "pending",
+  "confirmed",
+  "preparation",
+  "in-progress",
+  "completed",
+  "rejected",
+  "cancelled",
+] as const;
+
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** Statuses a Catering Manager may set (customers only ever cancel). */
+export const MANAGER_BOOKING_STATUSES = [
+  "confirmed",
+  "rejected",
+  "preparation",
+  "in-progress",
+  "completed",
+] as const;
+
+/** Payment state of a booking. */
+export const PAYMENT_STATUSES = ["pending", "paid", "failed", "refunded"] as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/**
+ * Body of `POST /api/v1/bookings`.
+ *
+ * Deliberately contains NO price or amount fields — `pricePerPerson` and
+ * `totalAmount` are computed server-side from the package document, so a
+ * client can never manipulate what it pays.
+ */
+export const createBookingSchema = z.object({
+  packageId: z.string().min(1, "Package id is required.").max(64),
+  eventType: z
+    .string()
+    .trim()
+    .min(2, "Event type is required.")
+    .max(120, "Event type must be at most 120 characters."),
+  /** Calendar date as `yyyy-mm-dd` (what `<input type="date">` produces). */
+  eventDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Event date must be a valid date (yyyy-mm-dd)."),
+  eventLocation: z
+    .string()
+    .trim()
+    .min(3, "Event location is required.")
+    .max(300, "Location must be at most 300 characters."),
+  guestCount: z.coerce
+    .number({ error: "Number of guests is required." })
+    .int("Number of guests must be a whole number.")
+    .min(1, "At least 1 guest is required.")
+    .max(100_000, "Guest count looks unrealistic."),
+  specialRequirements: z
+    .string()
+    .trim()
+    .max(2_000, "Special instructions must be at most 2000 characters.")
+    .optional(),
+});
+
+export type CreateBookingInput = z.infer<typeof createBookingSchema>;
+
+/** Route param for `GET/PATCH /api/v1/bookings/:id…`. */
+export const bookingIdParamSchema = z.object({
+  id: z.string().min(1, "Booking id is required.").max(64),
+});
+
+export type BookingIdParam = z.infer<typeof bookingIdParamSchema>;
+
+/** Body of `PATCH /api/v1/bookings/:id/status` (manager-driven progress). */
+export const updateBookingStatusSchema = z.object({
+  status: z.enum(MANAGER_BOOKING_STATUSES, "Choose a valid booking status."),
+});
+
+export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;

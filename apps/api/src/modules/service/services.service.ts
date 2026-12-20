@@ -78,7 +78,7 @@ const loadService = async (query: PackageListQuery): Promise<PackageListResult> 
  * in newer ones — try both so every package resolves (a string-only lookup
  * makes new packages404).
  */
-const findPackageById = async (id: string): Promise<CateringPackage | null> => {
+export const findPackageById = async (id: string): Promise<CateringPackage | null> => {
   const byString = await serviceCollection.findOne({ _id: id });
   if (byString) return byString;
 
@@ -91,7 +91,7 @@ const findPackageById = async (id: string): Promise<CateringPackage | null> => {
 };
 
 /** Manager ids may also be string or ObjectId — normalize both sides. */
-const findManager = async (managerId: string): Promise<User | null> => {
+export const findManager = async (managerId: string): Promise<User | null> => {
   const asString = String(managerId);
 
   const byString = await userCollection.findOne({ _id: asString });

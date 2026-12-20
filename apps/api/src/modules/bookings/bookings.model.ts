@@ -1,20 +1,18 @@
+import type { BookingStatus, PaymentStatus } from "@caterpro/shared";
+
 import { dataBase } from "../../config/db.js";
 
-export type BookingStatus =
-  | "pending"
-  | "confirmed"
-  | "preparation"
-  | "in-progress"
-  | "completed"
-  | "rejected"
-  | "cancelled";
+export type { BookingStatus, PaymentStatus };
 
-export type PaymentStatus =
-  | "pending"
-  | "paid"
-  | "failed"
-  | "refunded";
-
+/**
+ * Booking document (`bookings` collection).
+ *
+ * Status vocabularies live in `@caterpro/shared` so the dashboard UI and the
+ * API can never drift apart.
+ *
+ * `pricePerPerson` / `totalAmount` are written only by the service layer —
+ * there is no input path for them (see `createBookingSchema`).
+ */
 export interface Booking {
   _id?: string;
 
@@ -39,4 +37,4 @@ export interface Booking {
   updatedAt?: Date;
 }
 
-export const bookingCollection = dataBase.collection<Booking>("bookings")
+export const bookingCollection = dataBase.collection<Booking>("bookings");
