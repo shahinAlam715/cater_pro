@@ -25,6 +25,12 @@ export interface UserRecord {
   image?: string;
   /** Contact number (Better Auth additional field `phone`). */
   phone?: string;
+  /** Public address (Better Auth additional field). */
+  address?: string;
+  /** Manager business profile (Better Auth additional fields). */
+  businessName?: string;
+  businessDescription?: string;
+  businessImage?: string;
   createdAt: Date;
 }
 
@@ -37,6 +43,12 @@ interface UserDoc {
   emailVerified?: boolean;
   image?: string | null;
   phone?: string | null;
+  address?: string | null;
+  businessName?: string | null;
+  businessDescription?: string | null;
+  businessImage?: string | null;
+  /** Account status (`active` / `inactive` / `suspended`). */
+  status?: string;
   createdAt?: Date;
 }
 
@@ -54,6 +66,10 @@ function toUserRecord(doc: UserDoc): UserRecord {
     emailVerified: doc.emailVerified ?? false,
     ...(doc.image ? { image: doc.image } : {}),
     ...(doc.phone ? { phone: doc.phone } : {}),
+    ...(doc.address ? { address: doc.address } : {}),
+    ...(doc.businessName ? { businessName: doc.businessName } : {}),
+    ...(doc.businessDescription ? { businessDescription: doc.businessDescription } : {}),
+    ...(doc.businessImage ? { businessImage: doc.businessImage } : {}),
     createdAt: doc.createdAt instanceof Date ? doc.createdAt : new Date(0),
   };
 }
@@ -117,6 +133,24 @@ export async function markEmailVerified(id: string): Promise<void> {
     .updateOne(idFilter(id), { $set: { emailVerified: true } });
 }
 
+/** Admin-only: Activate / Deactivate an account (`Admin Managers.pdf`). */
+export async function setUserStatus(
+  id: string,
+  status: "active" | "inactive" | "suspended",
+): Promise<UserRecord | null> {
+  if (!id) return null;
+
+  const updated = await getDb()
+    .collection<UserDoc>(USER_COLLECTION)
+    .findOneAndUpdate(
+      idFilter(id),
+      { $set: { status, updatedAt: new Date() } },
+      { returnDocument: "after" },
+    );
+
+  return updated ? toUserRecord(updated) : null;
+}
+
 /** Serializes a record to the public API shape (ISO timestamps). */
 export function toUserProfile(user: UserRecord): UserProfile {
   return {
@@ -127,6 +161,10 @@ export function toUserProfile(user: UserRecord): UserProfile {
     emailVerified: user.emailVerified,
     ...(user.image ? { image: user.image } : {}),
     ...(user.phone ? { phone: user.phone } : {}),
+    ...(user.address ? { address: user.address } : {}),
+    ...(user.businessName ? { businessName: user.businessName } : {}),
+    ...(user.businessDescription ? { businessDescription: user.businessDescription } : {}),
+    ...(user.businessImage ? { businessImage: user.businessImage } : {}),
     createdAt: user.createdAt.toISOString(),
   };
 }

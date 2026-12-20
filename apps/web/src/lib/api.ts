@@ -155,6 +155,8 @@ export const api = {
     apiFetch<T>(path, { ...options, method: "POST", body }),
   patch: <T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, "method" | "body">) =>
     apiFetch<T>(path, { ...options, method: "PATCH", body }),
+  delete: <T>(path: string, options?: Omit<ApiRequestOptions, "method" | "body">) =>
+    apiFetch<T>(path, { ...options, method: "DELETE" }),
 };
 
 export type { UserProfile };

@@ -1,5 +1,5 @@
 import type { Role } from "./roles.js";
-import type { BookingStatus, PackageCategory, PaymentStatus } from "./schemas.js";
+import type { BookingStatus, FoodCategory, PaymentStatus } from "./schemas.js";
 
 /** Canonical error envelope returned by every failed API request. */
 export interface ApiErrorBody {
@@ -31,6 +31,12 @@ export interface UserProfile {
   image?: string;
   /** Contact number (Better Auth additional field `phone`). */
   phone?: string;
+  /** Public address (Better Auth additional field, shown on package pages). */
+  address?: string;
+  /** Manager business profile (Better Auth additional fields, `Manager Profile.pdf`). */
+  businessName?: string;
+  businessDescription?: string;
+  businessImage?: string;
   /** ISO-8601 timestamp. */
   createdAt: string;
 }
@@ -86,8 +92,6 @@ export interface RbacResponse {
 
 export type PackageStatus = "pending" | "approved" | "rejected";
 
-export type FoodCategory = "Appetizer" | "Main Course" | "Dessert" | "Beverage";
-
 export interface MenuItem {
   name: string;
   image?: string;
@@ -100,7 +104,8 @@ export interface CateringPackage {
   _id: string;
   name: string;
   description: string;
-  category: PackageCategory;
+  /** Built-in or admin-added catering category (free string, see schemas). */
+  category: string;
   image: string;
   pricePerPerson: number;
   minimumGuests: number;
@@ -199,6 +204,20 @@ export interface BookingListResponse {
 export interface PaymentRecord extends BookingPayment {
   customerId?: string;
   managerId?: string;
+}
+
+/** A catering category row from `GET /api/v1/categories`. */
+export interface CategoryRecord {
+  _id: string;
+  name: string;
+  description?: string;
+  /** Image/icon URL when the category has one. */
+  icon?: string;
+  /** Built-in categories are seeded by the API and can't be renamed away. */
+  builtIn?: boolean;
+  /** ISO-8601 timestamps. */
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /** A document from `GET /api/v1/users` (the password field is never sent). */

@@ -3,6 +3,7 @@
 import type {
   Booking,
   BookingListResponse,
+  BookingStatus,
   CateringPackage,
   PaginatedResponse,
   PaymentRecord,
@@ -11,8 +12,11 @@ import type {
 import {
   BadgeCheck,
   CalendarCheck,
+  Clock,
+  CreditCard,
   Inbox,
   Package,
+  Receipt,
   Wallet,
   WifiOff,
 } from "lucide-react";
@@ -20,7 +24,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { PaymentStatusBadge } from "@/components/bookings/booking-status";
+import { BookingStatusBadge, PaymentStatusBadge } from "@/components/bookings/booking-status";
 import {
   BarChart,
   DashboardHeader,
@@ -28,16 +32,17 @@ import {
   Section,
   StatCard,
   formatDate,
-  formatDateTime,
   money,
   monthlyTotals,
   shortId,
   type Column,
 } from "@/components/dashboard/dashboard-parts";
 import { useDashboardNav } from "@/components/dashboard/dashboard-nav";
+import { PackageManager } from "@/components/dashboard/package-manager";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 type ManagerData = {
   bookings: Booking[];
@@ -45,16 +50,58 @@ type ManagerData = {
   payments: PaymentRecord[];
 };
 
+/** Status pills on the Confirmed Events view (`Manager Confirmed Events.pdf`). */
+const EVENT_FILTERS = [
+  { status: "confirmed", label: "Confirmed" },
+  { status: "preparation", label: "Preparation" },
+  { status: "in-progress", label: "In Progress" },
+  { status: "completed", label: "Completed" },
+] as const;
+
+type EventFilter = (typeof EVENT_FILTERS)[number]["status"];
+
+/** One-click advance per status (the Update column of the events table). */
+const NEXT_STEP: Partial<
+  Record<BookingStatus, { next: BookingStatus; label: string }>
+> = {
+  confirmed: { next: "preparation", label: "Mark Preparation" },
+  preparation: { next: "in-progress", label: "Mark In Progress" },
+  "in-progress": { next: "completed", label: "Mark Completed" },
+};
+
+const METHOD_LABELS: Record<string, string> = {
+  sslcommerz: "SSLCommerz",
+  simulated: "Simulated",
+  stripe: "Stripe",
+};
+
+const methodLabel = (method: string): string => METHOD_LABELS[method] ?? method;
+
+const skeletonRows = (
+  <div className="space-y-3" aria-busy="true">
+    {[0, 1].map((row) => (
+      <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+    ))}
+  </div>
+);
+
+/** A payments-table row: a settled payment, or an event awaiting payment. */
+type PaymentRow =
+  | { kind: "payment"; key: string; customerName: string; payment: PaymentRecord }
+  | { kind: "awaiting"; key: string; customerName: string; booking: Booking };
+
 /**
- * Manager dashboard (`Manager Dashboard.pdf`): KPI tiles, monthly revenue
- * chart, booking requests with Accept/Reject, plus packages, completed
- * events, payments, and profile sections.
+ * Manager dashboard (the `Manager *.pdf` set): KPI tiles, monthly revenue
+ * chart, booking requests with Accept/Reject (both on the overview and on
+ * their own view), the confirmed-events progress table, package CRUD,
+ * payments & revenue, and the profile.
  */
 export function ManagerDashboard({ user }: { user: UserProfile }) {
   const [data, setData] = useState<ManagerData | null>(null);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [eventFilter, setEventFilter] = useState<EventFilter>("confirmed");
   const { active } = useDashboardNav();
 
   const load = useCallback(() => {
@@ -88,15 +135,12 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
 
   useEffect(() => load(), [load, retryKey]);
 
-  async function handleStatus(booking: Booking, status: "confirmed" | "rejected") {
+  /** Single mutation used by Accept/Reject and the events Update column. */
+  async function updateStatus(booking: Booking, status: BookingStatus, message: string) {
     setBusyId(booking._id);
     try {
       await api.patch(`/api/v1/bookings/${booking._id}/status`, { status });
-      toast.success(
-        status === "confirmed"
-          ? `Booking ${shortId(booking._id)} confirmed.`
-          : `Booking ${shortId(booking._id)} rejected.`,
-      );
+      toast.success(message);
       setRetryKey((key) => key + 1);
     } catch (error) {
       toast.error(
@@ -106,6 +150,11 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
       setBusyId(null);
     }
   }
+
+  const accept = (booking: Booking) =>
+    updateStatus(booking, "confirmed", `Booking ${shortId(booking._id)} accepted.`);
+  const reject = (booking: Booking) =>
+    updateStatus(booking, "rejected", `Booking ${shortId(booking._id)} rejected.`);
 
   const bookings = data?.bookings ?? [];
   const packages = data?.packages ?? [];
@@ -135,69 +184,73 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
     );
   }
 
-  /* ---------------- columns ---------------- */
+  /* ---------------- payments derivations ---------------- */
 
-  const packageColumns: Column<CateringPackage>[] = [
-    {
-      key: "name",
-      header: "Package",
-      render: (pkg) => (
-        <div>
-          <p className="font-semibold">{pkg.name}</p>
-          <p className="text-[13px] text-[#666666]">
-            {bookingsByPackage.get(String(pkg._id)) ?? 0} bookings
-          </p>
-        </div>
-      ),
-    },
-    { key: "category", header: "Category", render: (pkg) => pkg.category },
-    {
-      key: "price",
-      header: "Price / person",
-      className: "text-right",
-      render: (pkg) => <span className="font-semibold">৳{money(pkg.pricePerPerson)}</span>,
-    },
-    {
-      key: "min",
-      header: "Min guests",
-      className: "text-right",
-      render: (pkg) => String(pkg.minimumGuests),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (pkg) => (
-        <span
-          className={
-            pkg.isAvailable
-              ? "font-heading text-[13px] font-semibold text-[#457f01]"
-              : "font-heading text-[13px] font-semibold text-[#6b7280]"
-          }
-        >
-          {pkg.isAvailable ? "Available" : "Unavailable"}
-        </span>
-      ),
-    },
+  const bookingById = new Map(bookings.map((booking) => [booking._id, booking]));
+  const paidPayments = payments.filter((payment) => payment.paymentStatus === "paid");
+  // "Awaiting payment" = events the manager completed but the customer
+  // hasn't paid for yet (payment unlocks on Completed — see the events note).
+  const awaitingPayment = bookings.filter(
+    (booking) => booking.bookingStatus === "completed" && booking.paymentStatus !== "paid",
+  );
+  const pendingAmount = awaitingPayment.reduce((sum, booking) => sum + booking.totalAmount, 0);
+
+  const paymentRows: PaymentRow[] = [
+    ...paidPayments.map((payment) => ({
+      kind: "payment" as const,
+      key: `p-${payment._id}`,
+      customerName: bookingById.get(payment.bookingId)?.customerName ?? "—",
+      payment,
+    })),
+    ...awaitingPayment.map((booking) => ({
+      kind: "awaiting" as const,
+      key: `b-${booking._id}`,
+      customerName: booking.customerName ?? "—",
+      booking,
+    })),
   ];
 
-  const requestColumns: Column<Booking>[] = [
+  /* ---------------- shared renderers ---------------- */
+
+  const renderAction = (booking: Booking) => {
+    const isBusy = busyId === booking._id;
+    return (
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => void accept(booking)}
+          disabled={isBusy}
+          className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
+        >
+          Accept
+        </button>
+        <button
+          type="button"
+          onClick={() => void reject(booking)}
+          disabled={isBusy}
+          className="rounded-lg border border-[#dc2626] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white disabled:opacity-60"
+        >
+          Reject
+        </button>
+      </div>
+    );
+  };
+
+  /* ---------------- columns ---------------- */
+
+  /** Overview card + requests view share these, minus Location/Package. */
+  const overviewRequestColumns: Column<Booking>[] = [
+    {
+      key: "customer",
+      header: "Customer",
+      render: (booking) => booking.customerName ?? "—",
+    },
     {
       key: "event",
       header: "Event",
-      render: (booking) => (
-        <div>
-          <p className="font-semibold">{booking.eventType}</p>
-          <p className="text-[13px] text-[#666666]">
-            {booking.customerName ?? "Customer"} · {booking.packageName ?? "Package"}
-          </p>
-        </div>
-      ),
+      render: (booking) => <span className="font-semibold">{booking.eventType}</span>,
     },
-    {
-      key: "date",
-      header: "Date",
-      render: (booking) => formatDate(booking.eventDate),
-    },
+    { key: "date", header: "Date", render: (booking) => formatDate(booking.eventDate) },
     {
       key: "guests",
       header: "Guests",
@@ -214,52 +267,38 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
       key: "action",
       header: "Action",
       className: "text-right",
-      render: (booking) => {
-        const isBusy = busyId === booking._id;
-        return (
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => void handleStatus(booking, "confirmed")}
-              disabled={isBusy}
-              className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
-            >
-              Accept
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleStatus(booking, "rejected")}
-              disabled={isBusy}
-              className="rounded-lg border border-[#dc2626] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white disabled:opacity-60"
-            >
-              Reject
-            </button>
-          </div>
-        );
-      },
+      render: renderAction,
     },
   ];
 
-  const eventColumns: Column<Booking>[] = [
-    {
-      key: "event",
-      header: "Event",
-      render: (booking) => (
-        <div>
-          <p className="font-semibold">{booking.eventType}</p>
-          <p className="text-[13px] text-[#666666]">{booking.packageName ?? "Package"}</p>
-        </div>
-      ),
-    },
-    {
-      key: "date",
-      header: "Date",
-      render: (booking) => formatDate(booking.eventDate),
-    },
+  /** Full requests table (`Manager Booking Requests.pdf`). */
+  const requestColumns: Column<Booking>[] = [
     {
       key: "customer",
       header: "Customer",
       render: (booking) => booking.customerName ?? "—",
+    },
+    {
+      key: "event",
+      header: "Event",
+      render: (booking) => <span className="font-semibold">{booking.eventType}</span>,
+    },
+    { key: "date", header: "Date", render: (booking) => formatDate(booking.eventDate) },
+    {
+      key: "location",
+      header: "Location",
+      render: (booking) => booking.eventLocation,
+    },
+    {
+      key: "guests",
+      header: "Guests",
+      className: "text-right",
+      render: (booking) => String(booking.guestCount),
+    },
+    {
+      key: "package",
+      header: "Package",
+      render: (booking) => booking.packageName ?? "—",
     },
     {
       key: "total",
@@ -268,39 +307,135 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
       render: (booking) => <span className="font-semibold">৳{money(booking.totalAmount)}</span>,
     },
     {
-      key: "payment",
-      header: "Payment",
-      render: (booking) => <PaymentStatusBadge status={booking.paymentStatus} />,
+      key: "action",
+      header: "Action",
+      className: "text-right",
+      render: renderAction,
     },
   ];
 
-  const paymentColumns: Column<PaymentRecord>[] = [
+  /** Confirmed-events table (`Manager Confirmed Events.pdf`). */
+  const eventColumns: Column<Booking>[] = [
     {
-      key: "transaction",
-      header: "Transaction",
-      render: (payment) => (
-        <div>
-          <p className="font-semibold">{payment.transactionId}</p>
-          <p className="text-[13px] text-[#666666]">{shortId(payment.bookingId)}</p>
-        </div>
-      ),
+      key: "customer",
+      header: "Customer",
+      render: (booking) => booking.customerName ?? "—",
+    },
+    { key: "date", header: "Date", render: (booking) => formatDate(booking.eventDate) },
+    { key: "location", header: "Location", render: (booking) => booking.eventLocation },
+    {
+      key: "guests",
+      header: "Guests",
+      className: "text-right",
+      render: (booking) => String(booking.guestCount),
+    },
+    {
+      key: "package",
+      header: "Package",
+      render: (booking) => booking.packageName ?? "—",
+    },
+    {
+      key: "total",
+      header: "Total",
+      className: "text-right",
+      render: (booking) => <span className="font-semibold">৳{money(booking.totalAmount)}</span>,
+    },
+    {
+      key: "progress",
+      header: "Progress",
+      render: (booking) => <BookingStatusBadge status={booking.bookingStatus} />,
+    },
+    {
+      key: "update",
+      header: "Update",
+      className: "text-right",
+      render: (booking) => {
+        const step = NEXT_STEP[booking.bookingStatus];
+        if (!step) {
+          // Completed — nothing left for the manager to advance.
+          return (
+            <span className="font-heading text-[13px] font-semibold text-[#666666]">Done</span>
+          );
+        }
+        const isBusy = busyId === booking._id;
+        return (
+          <button
+            type="button"
+            onClick={() =>
+              void updateStatus(
+                booking,
+                step.next,
+                `Booking ${shortId(booking._id)} → ${step.label.replace("Mark ", "")}.`,
+              )
+            }
+            disabled={isBusy}
+            className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
+          >
+            {step.label}
+          </button>
+        );
+      },
+    },
+  ];
+
+  /** Payments & Revenue table (`Manager Payments.pdf`). */
+  const paymentColumns: Column<PaymentRow>[] = [
+    {
+      key: "customer",
+      header: "Customer",
+      render: (row) => row.customerName,
     },
     {
       key: "amount",
       header: "Amount",
       className: "text-right",
-      render: (payment) => <span className="font-semibold">৳{money(payment.amount)}</span>,
+      render: (row) => (
+        <span className="font-semibold">
+          ৳{money(row.kind === "payment" ? row.payment.amount : row.booking.totalAmount)}
+        </span>
+      ),
     },
     {
-      key: "date",
-      header: "Paid at",
-      render: (payment) =>
-        payment.paidAt || payment.createdAt ? formatDateTime(payment.paidAt ?? payment.createdAt!) : "—",
+      key: "method",
+      header: "Method",
+      render: (row) => (row.kind === "payment" ? methodLabel(row.payment.paymentMethod) : "—"),
+    },
+    {
+      key: "transaction",
+      header: "Transaction",
+      render: (row) =>
+        row.kind === "payment" ? (
+          <span className="font-semibold">{row.payment.transactionId}</span>
+        ) : (
+          "—"
+        ),
     },
     {
       key: "status",
       header: "Status",
-      render: (payment) => <PaymentStatusBadge status={payment.paymentStatus} />,
+      render: (row) =>
+        row.kind === "payment" ? (
+          <PaymentStatusBadge status={row.payment.paymentStatus} />
+        ) : (
+          <span className="inline-flex w-fit items-center rounded-full bg-[#fef3c7] px-3 py-1 font-heading text-[13px] font-semibold text-[#92400e]">
+            Awaiting Payment
+          </span>
+        ),
+    },
+    {
+      key: "view",
+      header: "View",
+      className: "text-right",
+      render: (row) => (
+        <Link
+          href={`/dashboard/customer/bookings/${
+            row.kind === "payment" ? row.payment.bookingId : row.booking._id
+          }`}
+          className="inline-block rounded-lg border border-[#e5e7eb] bg-white px-3 py-1.5 font-heading text-[13px] font-semibold text-[#0a0a0a] transition-colors hover:bg-[#f3f4f6]"
+        >
+          View
+        </Link>
+      ),
     },
   ];
 
@@ -355,109 +490,141 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
         }
       >
         {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
+          skeletonRows
         ) : (
-          <DataTable
-            columns={requestColumns}
-            rows={pending}
-            rowKey={(booking) => booking._id}
-            minWidth={720}
-            emptyIcon={Inbox}
-            emptyTitle="No pending requests"
-            emptyDescription="New booking requests for your packages will appear here."
-          />
+          <>
+            <DataTable
+              columns={requestColumns}
+              rows={pending}
+              rowKey={(booking) => booking._id}
+              minWidth={960}
+              emptyIcon={Inbox}
+              emptyTitle="No pending requests"
+              emptyDescription="New booking requests for your packages will appear here."
+            />
+            <p className="mt-3 font-heading text-[13px] text-[#666666]">
+              Package price is fixed. Managers cannot change it or negotiate.
+            </p>
+          </>
         )}
       </Section>
     );
   }
 
+  /* ---------------- Confirmed events ---------------- */
+
   if (active === "events") {
+    const rows = bookings.filter((booking) => booking.bookingStatus === eventFilter);
+
     return (
       <Section
         id="events"
-        title="Completed events"
-        description="Events you have marked as completed."
+        title="Confirmed Events"
+        description="Advance each accepted event from Confirmed to Completed."
       >
+        {/* Status filter pills */}
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {EVENT_FILTERS.map((filter) => (
+            <button
+              key={filter.status}
+              type="button"
+              onClick={() => setEventFilter(filter.status)}
+              aria-pressed={eventFilter === filter.status}
+              className={cn(
+                "rounded-lg px-4 py-2.5 font-heading text-[14px] font-semibold transition-colors",
+                eventFilter === filter.status
+                  ? "bg-[#509101] text-white"
+                  : "bg-[#f3f4f6] text-[#5c5c5c] hover:bg-[#e5e7eb] hover:text-[#0a0a0a]",
+              )}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+
         {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
+          skeletonRows
         ) : (
-          <DataTable
-            columns={eventColumns}
-            rows={completed}
-            rowKey={(booking) => booking._id}
-            minWidth={720}
-            emptyIcon={BadgeCheck}
-            emptyTitle="No completed events yet"
-            emptyDescription="Events you advance to Completed will be listed here."
-          />
+          <>
+            <DataTable
+              columns={eventColumns}
+              rows={rows}
+              rowKey={(booking) => booking._id}
+              minWidth={960}
+              emptyIcon={BadgeCheck}
+              emptyTitle={`No ${EVENT_FILTERS.find((f) => f.status === eventFilter)?.label.toLowerCase()} events`}
+              emptyDescription="Events move here as you advance their progress."
+            />
+            <p className="mt-3 font-heading text-[13px] text-[#666666]">
+              Marking Completed lets the customer pay. Managers cannot mark Paid.
+            </p>
+          </>
         )}
       </Section>
     );
   }
+
+  /* ---------------- Packages ---------------- */
 
   if (active === "packages") {
     return (
-      <Section
-        id="packages"
-        title="My packages"
-        description="Packages you publish for customers to browse."
-        action={
-          <Link
-            href="/packages"
-            className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
-          >
-            View public page
-          </Link>
-        }
-      >
-        {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
-        ) : (
-          <DataTable
-            columns={packageColumns}
-            rows={packages}
-            rowKey={(pkg) => String(pkg._id)}
-            minWidth={680}
-            emptyIcon={Package}
-            emptyTitle="No packages yet"
-            emptyDescription="Packages assigned to your account will appear here."
-          />
-        )}
-      </Section>
+      <PackageManager
+        packages={packages}
+        loading={loading}
+        bookingsByPackage={bookingsByPackage}
+        onChanged={() => setRetryKey((key) => key + 1)}
+      />
     );
   }
 
+  /* ---------------- Payments & Revenue ---------------- */
+
   if (active === "payments") {
     return (
-      <Section id="payments" title="Payments" description="Payments received for your events.">
+      <Section
+        id="payments"
+        title="Payments & Revenue"
+        description="Payments received for your events, plus events awaiting payment."
+      >
         {loading ? (
-          <div className="space-y-3" aria-busy="true">
-            {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
-            ))}
-          </div>
+          skeletonRows
         ) : (
-          <DataTable
-            columns={paymentColumns}
-            rows={payments}
-            rowKey={(payment) => payment._id}
-            minWidth={600}
-            emptyIcon={Wallet}
-            emptyTitle="No payments yet"
-            emptyDescription="Payments for your completed events will be listed here."
-          />
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+              <StatCard
+                label="Revenue received"
+                value={`৳${money(revenue)}`}
+                icon={Wallet}
+              />
+              <StatCard
+                label="Successful transactions"
+                value={String(paidPayments.length)}
+                icon={Receipt}
+              />
+              <StatCard
+                label="Awaiting payment"
+                value={String(awaitingPayment.length)}
+                icon={Clock}
+              />
+              <StatCard
+                label="Pending amount"
+                value={`৳${money(pendingAmount)}`}
+                icon={CreditCard}
+              />
+            </div>
+
+            <div className="mt-5">
+              <DataTable
+                columns={paymentColumns}
+                rows={paymentRows}
+                rowKey={(row) => row.key}
+                minWidth={820}
+                emptyIcon={Wallet}
+                emptyTitle="No payments yet"
+                emptyDescription="Payments for your completed events will be listed here."
+              />
+            </div>
+          </>
         )}
       </Section>
     );
@@ -508,6 +675,34 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
           </p>
         ) : (
           <BarChart data={revenueSeries} />
+        )}
+      </Section>
+
+      {/* Booking requests — Accept/Reject right on the overview */}
+      <Section
+        id="recent-requests"
+        title="Booking requests"
+        description="The latest requests for your packages — accept or reject them here."
+        action={
+          pending.length > 0 ? (
+            <span className="rounded-full bg-[#fef3c7] px-3 py-1 font-heading text-[12px] font-semibold text-[#92400e]">
+              {pending.length} pending
+            </span>
+          ) : undefined
+        }
+      >
+        {loading ? (
+          skeletonRows
+        ) : (
+          <DataTable
+            columns={overviewRequestColumns}
+            rows={pending}
+            rowKey={(booking) => booking._id}
+            minWidth={760}
+            emptyIcon={Inbox}
+            emptyTitle="No pending requests"
+            emptyDescription="New booking requests for your packages will appear here."
+          />
         )}
       </Section>
     </div>

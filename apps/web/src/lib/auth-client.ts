@@ -10,10 +10,11 @@ import { API_URL } from "./api";
  * every request; API routes additionally accept a Bearer JWT obtained from
  * POST /api/token.
  *
- * `inferAdditionalFields` teaches the client about the server's `phone`
- * additional field so `authClient.updateUser({ phone })` type-checks (the
- * server config lives in `apps/api/src/lib/auth.ts` — a type-only import
- * across workspaces isn't set up, so the schema is mirrored here).
+ * `inferAdditionalFields` teaches the client about the server's additional
+ * fields (`phone`, plus the manager business profile) so
+ * `authClient.updateUser({ … })` type-checks (the server config lives in
+ * `apps/api/src/lib/auth.ts` — a type-only import across workspaces isn't
+ * set up, so the schema is mirrored here).
  */
 export const authClient = createAuthClient({
   baseURL: API_URL,
@@ -24,6 +25,10 @@ export const authClient = createAuthClient({
     inferAdditionalFields({
       user: {
         phone: { type: "string", required: false, returned: true, input: true },
+        businessName: { type: "string", required: false, returned: true, input: true },
+        businessDescription: { type: "string", required: false, returned: true, input: true },
+        address: { type: "string", required: false, returned: true, input: true },
+        businessImage: { type: "string", required: false, returned: true, input: true },
       },
     }),
   ],

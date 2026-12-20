@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { UserAvatar } from "@/components/auth/user-avatar";
+import { BusinessEditor } from "@/components/dashboard/business-editor";
 import { Section } from "@/components/dashboard/dashboard-parts";
 import { authClient } from "@/lib/auth-client";
 
@@ -186,8 +187,14 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
         </div>
       </div>
 
-      {/* Editable fields */}
-      <form onSubmit={handleSubmit} noValidate className="mt-5 max-w-lg space-y-4">
+      {/* Editable fields — managers pair the personal form with the business
+          card (`Manager Profile.pdf`); other roles keep the simple form. */}
+      <div
+        className={
+          user.role === "manager" ? "mt-5 grid gap-4 lg:grid-cols-2" : "mt-5 max-w-lg"
+        }
+      >
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label htmlFor="profile-name" className={labelClass}>
             Full name
@@ -258,7 +265,10 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
           )}
           {saving ? "Saving…" : "Save changes"}
         </button>
-      </form>
+        </form>
+
+        {user.role === "manager" && <BusinessEditor user={user} />}
+      </div>
     </Section>
   );
 }

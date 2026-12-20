@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   PACKAGE_CATEGORIES,
   type CateringPackage,
+  type CategoryRecord,
   type PackageSort,
   type PaginatedResponse,
 } from "@caterpro/shared";
@@ -44,6 +45,26 @@ export function PackagesBrowser() {
   const [page, setPage] = useState(1);
   const [retryKey, setRetryKey] = useState(0);
   const [state, setState] = useState<BrowserState>({ status: "loading" });
+  // Category options (built-in + admin-added) — falls back to the static
+  // list if the public categories endpoint is unreachable.
+  const [catOptions, setCatOptions] = useState<string[]>([...PACKAGE_CATEGORIES]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ data: CategoryRecord[] }>("/api/v1/categories")
+      .then((result) => {
+        if (!cancelled && result.data.length > 0) {
+          setCatOptions(result.data.map((entry) => entry.name));
+        }
+      })
+      .catch(() => {
+        /* keep the built-in fallback */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isPristine =
     search === "" && category === "" && range === "" && sort === "price_asc" && page === 1;
@@ -145,7 +166,7 @@ export function PackagesBrowser() {
           className={`${selectClass} w-full sm:w-auto`}
         >
           <option value="">All categories</option>
-          {PACKAGE_CATEGORIES.map((value) => (
+          {catOptions.map((value) => (
             <option key={value} value={value}>
               {value}
             </option>

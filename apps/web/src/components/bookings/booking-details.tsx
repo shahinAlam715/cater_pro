@@ -25,6 +25,7 @@ import {
   BOOKING_STATUS_LABELS,
   PaymentStatusBadge,
 } from "@/components/bookings/booking-status";
+import { useAuth } from "@/components/auth/auth-provider";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { menuItemImage } from "@/components/packages/menu-images";
@@ -74,6 +75,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 export function BookingDetails() {
   const params = useParams<{ id: string }>();
   const id = params.id;
+  const { user } = useAuth();
 
   const [state, setState] = useState<DetailsState>({ status: "loading" });
   const [retryKey, setRetryKey] = useState(0);
@@ -221,8 +223,12 @@ export function BookingDetails() {
   }
 
   const { booking, package: pkg, manager, payment } = state.detail;
-  const canCancel = booking.bookingStatus === "pending";
-  const canPay = booking.bookingStatus === "completed" && booking.paymentStatus !== "paid";
+  // Cancel/pay are customer actions — the API enforces ownership too
+  // (`assertOwner`), but the buttons must not render for a manager or
+  // admin viewing the booking from their dashboard.
+  const isOwner = user !== null && user.id === booking.customerId;
+  const canCancel = isOwner && booking.bookingStatus === "pending";
+  const canPay = isOwner && booking.bookingStatus === "completed" && booking.paymentStatus !== "paid";
 
   return (
     <div className="space-y-6">

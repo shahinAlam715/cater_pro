@@ -1,9 +1,19 @@
-import { ObjectId, type Filter } from "mongodb";
+import { ObjectId, type Filter, type UpdateFilter } from "mongodb";
 
-import type { PackageDetailResponse, PackageListQuery, PackageManager } from "@caterpro/shared";
+import type {
+  CreatePackageInput,
+  PackageDetailResponse,
+  PackageListQuery,
+  PackageManager,
+  Role,
+  UpdatePackageInput,
+} from "@caterpro/shared";
+import { PACKAGE_CATEGORIES } from "@caterpro/shared";
 
+import { ApiError } from "../../lib/http.js";
 import { userCollection, type User } from "../users/users.model.js";
 import { dataBase } from "../../config/db.js";
+import { categoryCollection } from "../categories/categories.model.js";
 import { serviceCollection, type CateringPackage } from "./services.model.js";
 
 /** Result of a filtered, paginated listing. */
@@ -116,7 +126,114 @@ const loadServiceById = async (id: string): Promise<PackageDetailResponse["data"
   return { package: pkg, manager: manager ? toPackageManager(manager) : null };
 };
 
+/* ------------------------------------------------------------------ */
+/* Manager CRUD (`Manager Manage Packages.pdf`)                        */
+/* ------------------------------------------------------------------ */
+
+/** Who is acting — structurally `AuthContext` from the authenticate middleware. */
+export interface PackageViewer {
+  userId: string;
+  role: Role;
+}
+
+/**
+ * A manager may only touch packages they own; admins may touch any package
+ * (there is no implicit role hierarchy anywhere — this is the explicit one).
+ */
+function assertCanManage(pkg: CateringPackage, viewer: PackageViewer): void {
+  if (viewer.role === "admin") return;
+  if (pkg.managerId === viewer.userId) return;
+  throw new ApiError(403, "FORBIDDEN", "You do not manage this package.");
+}
+
+/**
+ * `category` is a free string on the wire (categories are DB-backed so the
+ * admin can add new ones) — the server still rejects unknown names: either
+ * a built-in or a row in the `categories` collection must exist.
+ */
+async function assertCategoryExists(name: string): Promise<void> {
+  if ((PACKAGE_CATEGORIES as readonly string[]).includes(name)) return;
+  const found = await categoryCollection.findOne({ name });
+  if (!found) {
+    throw new ApiError(
+      400,
+      "VALIDATION_ERROR",
+      `Unknown category "${name}" — pick one from the category list.`,
+    );
+  }
+}
+
+/** Creates a package owned by the acting manager (`status` is server-set). */
+export async function createPackage(
+  input: CreatePackageInput,
+  viewer: PackageViewer,
+): Promise<CateringPackage> {
+  await assertCategoryExists(input.category);
+  const now = new Date().toISOString();
+  const fields = {
+    ...input,
+    managerId: viewer.userId,
+    // New packages behave exactly like the seeded catalog (browseable,
+    // bookable) — the approval workflow is not part of this milestone.
+    status: "approved" as const,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Untyped insert: the shared type declares `_id` required, but Mongo
+  // assigns it — the same mixed-id situation as the legacy docs.
+  const result = await dataBase.collection("services").insertOne(fields);
+  return { ...fields, _id: String(result.insertedId) } as CateringPackage;
+}
+
+/** Partial update of a package the viewer owns (admin may edit any). */
+export async function updatePackage(
+  id: string,
+  input: UpdatePackageInput,
+  viewer: PackageViewer,
+): Promise<CateringPackage> {
+  const pkg = await findPackageById(id);
+  if (!pkg) {
+    throw new ApiError(404, "NOT_FOUND", "Package not found.");
+  }
+  assertCanManage(pkg, viewer);
+  if (input.category !== undefined) {
+    await assertCategoryExists(input.category);
+  }
+
+  // Drop `undefined` keys so a partial body never nulls existing fields.
+  const sets: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) sets[key] = value;
+  }
+
+  const updated = await serviceCollection.findOneAndUpdate(
+    { _id: pkg._id } as Filter<CateringPackage>,
+    { $set: sets } as unknown as UpdateFilter<CateringPackage>,
+    { returnDocument: "after" },
+  );
+  if (!updated) {
+    throw new ApiError(409, "CONFLICT", "The package changed while updating — please retry.");
+  }
+  return updated;
+}
+
+/** Deletes a package the viewer owns (admin may delete any). */
+export async function deletePackage(id: string, viewer: PackageViewer): Promise<string> {
+  const pkg = await findPackageById(id);
+  if (!pkg) {
+    throw new ApiError(404, "NOT_FOUND", "Package not found.");
+  }
+  assertCanManage(pkg, viewer);
+
+  await serviceCollection.deleteOne({ _id: pkg._id } as Filter<CateringPackage>);
+  return String(pkg._id ?? id);
+}
+
 export default {
   loadService,
   loadServiceById,
+  createPackage,
+  updatePackage,
+  deletePackage,
 };

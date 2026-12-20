@@ -51,6 +51,33 @@ function createAuthInstance() {
           returned: true,
           input: true,
         },
+        // Manager business profile (`Manager Profile.pdf`) — same pattern as
+        // `phone`: the owner saves it via `authClient.updateUser({ … })`, and
+        // `lib/users.ts` serializes it into `UserProfile` for the dashboard.
+        businessName: {
+          type: "string",
+          required: false,
+          returned: true,
+          input: true,
+        },
+        businessDescription: {
+          type: "string",
+          required: false,
+          returned: true,
+          input: true,
+        },
+        address: {
+          type: "string",
+          required: false,
+          returned: true,
+          input: true,
+        },
+        businessImage: {
+          type: "string",
+          required: false,
+          returned: true,
+          input: true,
+        },
       },
     },
     emailAndPassword: {

@@ -8,8 +8,9 @@ import { ManagerDashboard } from "@/components/dashboard/manager-dashboard";
 /**
  * Role-based dashboard home — one design per role, matching the PDFs in
  * `apps/web/public` (Customer / Manager / Admin Dashboard.pdf). The sidebar
- * and header live in the dashboard layout; each component renders its own
- * overview header, KPI tiles, sections, and profile card.
+ * and header live in the dashboard layout; each component reads
+ * `useDashboardNav()` and renders only the active view (KPI overview,
+ * tables, profile editor, …).
  */
 export default function DashboardPage() {
   const { user } = useAuth();

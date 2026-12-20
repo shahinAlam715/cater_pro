@@ -42,6 +42,18 @@ export const PACKAGE_CATEGORIES = [
 
 export type PackageCategory = (typeof PACKAGE_CATEGORIES)[number];
 
+/**
+ * Descriptions of the built-in categories — used by the API to seed the
+ * `categories` collection and by the web app as a display fallback.
+ */
+export const PACKAGE_CATEGORY_DESCRIPTIONS: Record<PackageCategory, string> = {
+  "Wedding Catering": "Packages for wedding catering events",
+  "Corporate Catering": "Packages for corporate catering events",
+  "Birthday Catering": "Packages for birthday catering events",
+  "Outdoor Catering": "Packages for outdoor catering events",
+  "Family Gathering": "Packages for family event catering events",
+};
+
 /** Sort options for the package listing — price ascending / descending. */
 export const PACKAGE_SORTS = ["price_asc", "price_desc"] as const;
 
@@ -57,7 +69,12 @@ export const packageListQuerySchema = z
   .object({
     /** Case-insensitive substring match on the package name. */
     search: z.string().trim().max(100, "Search must be at most 100 characters.").optional(),
-    category: z.enum(PACKAGE_CATEGORIES, "Choose a valid catering category.").optional(),
+    /**
+     * Free string: categories are DB-backed (`categories` collection) so the
+     * admin can add new ones — the API still rejects unknown names on
+     * package writes (`assertCategoryExists`).
+     */
+    category: z.string().trim().min(2).max(80).optional(),
     /** Filters `pricePerPerson` (inclusive). */
     minPrice: z.coerce.number().min(0, "Minimum price must not be negative.").optional(),
     maxPrice: z.coerce.number().min(0, "Maximum price must not be negative.").optional(),
@@ -85,6 +102,141 @@ export const packageIdParamSchema = z.object({
 });
 
 export type PackageIdParam = z.infer<typeof packageIdParamSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Package management — manager CRUD (`Manager Manage Packages.pdf`).  */
+/* ------------------------------------------------------------------ */
+
+/** Food categories a menu item can belong to (form select + API model). */
+export const FOOD_CATEGORIES = ["Appetizer", "Main Course", "Dessert", "Beverage"] as const;
+
+export type FoodCategory = (typeof FOOD_CATEGORIES)[number];
+
+/** One row of a package's menu list. */
+export const menuItemSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Item name is required.")
+    .max(120, "Item name must be at most 120 characters."),
+  description: z
+    .string()
+    .trim()
+    .max(500, "Item description must be at most 500 characters.")
+    .default(""),
+  category: z.enum(FOOD_CATEGORIES, "Choose a valid food category."),
+  image: z.string().trim().max(500, "Image URL must be at most 500 characters.").optional(),
+});
+
+export type MenuItemInput = z.infer<typeof menuItemSchema>;
+
+/**
+ * Body of `POST /api/v1/services` (manager creates a package).
+ *
+ * `managerId`, `status`, and timestamps are server-owned — deliberately
+ * absent here, exactly like `createBookingSchema` has no amount fields.
+ */
+export const createPackageSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Package name must be at least 2 characters.")
+    .max(120, "Package name must be at most 120 characters."),
+  description: z
+    .string()
+    .trim()
+    .min(10, "Description must be at least 10 characters.")
+    .max(2000, "Description must be at most 2000 characters."),
+  /**
+   * Free string validated server-side against the `categories` collection
+   * (built-in + admin-added) — see `assertCategoryExists`.
+   */
+  category: z.string().trim().min(2, "Category must be at least 2 characters.").max(80),
+  image: z.string().trim().max(500, "Image URL must be at most 500 characters.").default(""),
+  pricePerPerson: z.coerce
+    .number()
+    .positive("Price per person must be greater than 0.")
+    .max(1_000_000, "Price per person looks unrealistic."),
+  minimumGuests: z.coerce
+    .number()
+    .int("Minimum guests must be a whole number.")
+    .min(1, "Minimum guests must be at least 1.")
+    .max(100_000, "Minimum guests looks unrealistic."),
+  menuItems: z
+    .array(menuItemSchema)
+    .max(50, "A package can have at most 50 menu items.")
+    .default([]),
+  additionalInformation: z
+    .string()
+    .trim()
+    .max(2000, "Additional information must be at most 2000 characters.")
+    .optional(),
+  isFeatured: z.boolean().default(false),
+  isAvailable: z.boolean().default(true),
+});
+
+export type CreatePackageInput = z.infer<typeof createPackageSchema>;
+
+/** Body of `PATCH /api/v1/services/:id` — every field optional (partial). */
+export const updatePackageSchema = createPackageSchema.partial();
+
+export type UpdatePackageInput = z.infer<typeof updatePackageSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Categories — admin CRUD (`Admin Categories.pdf`).                   */
+/* ------------------------------------------------------------------ */
+
+/** Body of `POST /api/v1/categories` (admin only). */
+export const categorySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Category name must be at least 2 characters.")
+    .max(80, "Category name must be at most 80 characters."),
+  description: z
+    .string()
+    .trim()
+    .max(300, "Description must be at most 300 characters.")
+    .default(""),
+  /** Image/icon URL (uploaded via `/api/upload` on the web side). */
+  icon: z.string().trim().max(500, "Icon URL must be at most 500 characters.").default(""),
+});
+
+export type CategoryInput = z.infer<typeof categorySchema>;
+
+/** Body of `PATCH /api/v1/categories/:id` — partial. */
+export const updateCategorySchema = categorySchema.partial();
+
+export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
+
+export const categoryIdParamSchema = z.object({
+  id: z.string().min(1, "Category id is required.").max(64),
+});
+
+/* ------------------------------------------------------------------ */
+/* Admin user management (`Admin Managers.pdf` / `Admin Customers.pdf`). */
+/* ------------------------------------------------------------------ */
+
+/** Body of `POST /api/admin/users` — admin creates an account with a role. */
+export const adminCreateUserSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters.").max(80),
+  email: z.email("Enter a valid email address.").max(254),
+  // Matches the API's Better Auth `minPasswordLength`.
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters.")
+    .max(128, "Password must be at most 128 characters."),
+  role: z.enum(ROLES, "Choose a valid role.").default("manager"),
+});
+
+export type AdminCreateUserInput = z.infer<typeof adminCreateUserSchema>;
+
+/** Body of `PATCH /api/admin/users/:id/status` — Activate / Deactivate. */
+export const updateUserStatusSchema = z.object({
+  status: z.enum(["active", "inactive", "suspended"], "Choose a valid status."),
+});
+
+export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Bookings — creation, status transitions, and cancellation.          */

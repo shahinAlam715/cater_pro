@@ -74,7 +74,9 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
 - `app.ts` exports **`createApp()`** (factory — call it *after* `connectDb()`;
   `index.ts` does) and mounts, in order: CORS → Better Auth `/api/auth/*`
   (**before** `express.json()`) → `express.json` → `GET /api/health` →
-  `POST /api/token` → `GET /api/users/me` → `PATCH /api/admin/users/:id/role`
+  `POST /api/token` → `GET /api/users/me` → admin account routes
+  (`POST /api/admin/users`, `PATCH /api/admin/users/:id/role`,
+  `PATCH /api/admin/users/:id/status` — all in `profile.routes.ts`, admin-only)
   → `/api/rbac/*` → `/api/v1/*` (from `route/server.ts`) → `GET /` → 404 →
   error handler. Tests import `{ createApp }` from `app.js`.
 - **Auth**: Better Auth with `mongodbAdapter(getDb())` and
@@ -85,10 +87,29 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   (or existing bearer) for a short-lived JWT; `GET /api/users/me` returns the
   `UserProfile`. `lib/db.ts` owns the connection (see Gotchas).
 - Live `/api/v1` endpoints: `GET /services` (paginated envelope, validated
-  query), `GET /services/:id` (`{ data: { package, manager } }`), `GET /users`
+  query), `GET /services/:id` (`{ data: { package, manager } }`),
+  `POST /services` + `PATCH /services/:id` + `DELETE /services/:id`
+  (manager/admin package CRUD — ownership checked in the service layer,
+  `managerId`/`status`/timestamps are server-owned and absent from
+  `createPackageSchema`; create returns `201`), `GET /users`
   (bare `{ data }`), `GET|POST /bookings`, `GET /bookings/:id`,
   `PATCH /bookings/:id/cancel`, `PATCH /bookings/:id/status`,
-  `POST /bookings/:id/pay`, `GET /payments`.
+  `POST /bookings/:id/pay`, `GET /payments` (**authenticated + role-scoped**
+  since the payments rewrite: customer → own, manager → own, admin → all;
+  it used to be public — never remove `protectedHandler` from it),
+  `GET|POST /categories`, `PATCH|DELETE /categories/:id` (new
+  `modules/categories/`: **GET is public** — the signed-out package browser
+  filter needs it — while writes are admin-only; the 5 built-in categories
+  are idempotently seeded into the `categories` collection on first read so
+  Edit/Delete always has documents; delete returns `409` while any package
+  still uses the name).
+- **Package `category` is a free string** (`createPackageSchema` /
+  `packageListQuerySchema` no longer use the `PACKAGE_CATEGORIES` enum):
+  categories are DB-backed so the admin can add new ones. The service layer
+  rejects unknown names via `assertCategoryExists` (built-in OR a row in
+  `categories`) — don't "helpfully" re-add the enum. `CateringPackage.category`
+  is `string` for the same reason; `PACKAGE_CATEGORIES` remains the built-in
+  seed list (`PACKAGE_CATEGORY_DESCRIPTIONS` in shared holds their copy).
 - **Bookings are fully authenticated** — every route runs behind
   `protectedHandler`. Ownership: customers see/cancel/pay their own bookings,
   the owning manager (from `booking.managerId`) advances status, admins can do
@@ -100,15 +121,18 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   `payments` record with a mock `TXN-…` id, `paymentMethod: "simulated"`, and
   flips `paymentStatus` to `paid`).
 - Response shapes **differ per module**: `services` returns
-  `{ data, total, page, limit, totalPages }`; `users`, `bookings`, `payments`
-  return bare `{ data }` (bookings create returns `201`).
+  `{ data, total, page, limit, totalPages }`; `users`, `bookings`, `payments`,
+  `categories` return bare `{ data }` (bookings create returns `201`, services
+  create returns `201`, categories create returns `201`, services/categories
+  delete returns `{ data: { id } }`, admin user create returns the bare
+  `UserProfile` with `201`).
 - **`services._id` / `users._id` / `managerId` / `bookings._id` are MIXED
   types** — legacy docs store plain strings, newer docs store ObjectIds. Every
   lookup must try the string first, then `new ObjectId(id)` (see
   `findPackageById` / `findManager` in `services.service.ts`,
   `findBookingById` in `bookings.service.ts`, `findUserById` in
-  `lib/users.ts`); a string-only lookup makes new docs404.
-- **All15 demo packages' `managerId`s point at the seeded manager auth
+  `lib/users.ts`); a string-only lookup makes new docs 404.
+- **All 15 demo packages' `managerId`s point at the seeded manager auth
   accounts** (`manager1@caterpro.dev` / `manager2@caterpro.dev` — the accounts
   `npm run seed` creates), with Rahim's/Karim's business profiles copied onto
   them so package cards still show "Royal Feast Catering" / "Taste Paradise
@@ -136,6 +160,8 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   routes only by explicit declaration per route — **no implicit role hierarchy**.
 - **Add validation schemas to `packages/shared/src/schemas.ts`** — web forms and
   the API import the same Zod schema; don't duplicate rules on either side.
+  **Zod is v4** — the house style uses top-level formats (`z.email()`, see
+  `schemas.ts`), not the v3 `z.string().email()` chain.
 - ESLint is split: root `eslint.config.mjs` covers api+shared and explicitly
   ignores `apps/web/**`; web has its own `apps/web/eslint.config.mjs`. Root
   `npm run lint` runs both. Unused vars must be prefixed `_`; `import type`
@@ -158,7 +184,7 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   `apps/web/public` (`Customer / Manager / Admin Dashboard.pdf`):
   `app/dashboard/page.tsx` switches on `user.role` between
   `components/dashboard/{customer,manager,admin}-dashboard.tsx`. Shared pieces
-  (KPI `StatCard`, `Section` anchors, `DataTable`, `BarChart`,
+  (KPI `StatCard`, `Section`, `DataTable`, `BarChart`,
   `DashboardHeader`, money/date/`shortId` helpers) live in
   `components/dashboard/dashboard-parts.tsx`.
   - **Layout** (`app/dashboard/layout.tsx`): left sidebar where the logo used
@@ -167,8 +193,16 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
     home page**, then the role's nav (customer: Overview/Explore Packages/My
     Bookings/Profile; manager adds Packages/Booking Requests/Confirmed
     Events/Payments; admin adds Managers/Customers/Categories/All
-    Bookings/Transactions). **Every nav item is a `#section` anchor on
-    `/dashboard`** (highlighting is click-driven). On mobile the sidebar
+    Bookings/Transactions). **The sidebar acts like tabs**: clicking a nav
+    item swaps only the right-hand panel (view state lives in
+    `components/dashboard/dashboard-nav.tsx` — `DashboardNavContext` +
+    `useDashboardNav()` — provided by the layout; each dashboard component
+    early-returns the matching view, with `overview` as the default). The
+    active view id stays in the URL as `#view` via `history.replaceState`
+    (Next 16 syncs native history calls with its router), so
+    `/dashboard#profile` deep-links straight to that view and refreshes
+    restore it; a stale/unknown hash for the role falls back to `overview`.
+    On mobile the sidebar
     becomes a top block with a horizontal scroll nav; the content header keeps
     the role badge + Sign out.
   - **Data** (all client-side): customer → bookings + `services?limit=100`
@@ -181,6 +215,47 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
     `PATCH /bookings/:id/status`); admin → bookings + `users` + services +
     payments (KPIs, revenue chart, most-popular packages, managers/customers/
     packages/categories/tables).
+  - **Manager views follow the `Manager *.pdf` set** (all in
+    `components/dashboard/manager-dashboard.tsx` unless noted):
+    overview embeds a **Booking requests table with Accept/Reject** below the
+    revenue chart (Customer/Event/Date/Guests/Total/Action); the `#requests`
+    view adds Location + Package columns and the "price is fixed" note;
+    `#events` (Confirmed Events) has status **filter pills**
+    (confirmed/preparation/in-progress/completed, default `confirmed`) and an
+    Update column that advances one step via `PATCH /bookings/:id/status`
+    (`Mark Preparation` → `Mark In Progress` → `Mark Completed` → `Done`);
+    `#payments` is "Payments & Revenue" — 4 KPI tiles + a merged table of
+    paid payments **and** completed-but-unpaid bookings ("Awaiting Payment"
+    rows come from the bookings list, not the payments API), each row with a
+    View link to `/dashboard/customer/bookings/:id`; `#packages` is
+    `components/dashboard/package-manager.tsx` (full CRUD: table +
+    Add/Edit form with menu-items editor → `POST|PATCH|DELETE /api/v1/services`,
+    edits send only the form fields so `image`/`isFeatured`/`isAvailable`
+    are never clobbered, delete uses `window.confirm`).
+  - **Admin views follow the `Admin *.pdf` set** (all in
+    `components/dashboard/admin-dashboard.tsx`):
+    overview = KPIs + revenue chart + most-popular + a **Managers table**
+    (Name/Packages/Bookings/Status); `#managers` = search + status filter +
+    Actions **View (dialog) / Deactivate|Activate** (`PATCH
+    /api/admin/users/:id/status`, admins can't lock themselves out) + **Add
+    manager** form (`POST /api/admin/users` — server-side `auth.api.signUpEmail`
+    then `setUserRole`, since sign-up always yields `customer`; duplicate
+    emails surface as `409 CONFLICT`); `#customers` = search + role filter +
+    inline **Change role select** (`PATCH …/role`, own row disabled) + View;
+    `#packages` = search/category/visibility filters + **View / Hide|Show /
+    Remove** (`PATCH /api/v1/services/:id { isAvailable }` / `DELETE`);
+    `#categories` = Icon/Name/Description table + Add/Edit/Delete form
+    (icon uploads via the `/api/upload` proxy) → `POST|PATCH|DELETE
+    /api/v1/categories`; `#bookings` = 5 filters (customer search, manager
+    select, event date, payment status [Paid/Awaiting Payment/Unpaid derived
+    client-side], booking status) + View links; `#transactions` = 4 KPI tiles
+    (revenue/successful/pending/failed-refunded) + table with Customer/Manager
+    joined from the users list. Every "View" is a local `ViewDialog` modal or
+    a link to `/packages/:id` / `/dashboard/customer/bookings/:id`.
+    **Category lists are live everywhere**: `packages-browser.tsx` and
+    `package-manager.tsx` fetch `/api/v1/categories` (static
+    `PACKAGE_CATEGORIES` fallback on error), so admin-added categories show up
+    in public filters and package forms without code changes.
   - Booking list rows carry **`packageName` / `customerName`** — bulk-joined
     in `listBookings()` (`bookings.service.ts`, mixed-id `$in`) so tables
     need no N+1 fetches. `GET /api/v1/users` strips `password`
@@ -196,6 +271,12 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
     serialized into `UserProfile.phone` (`lib/users.ts`). The client learns
     the field via `inferAdditionalFields` in `lib/auth-client.ts` (schema
     mirrored — no cross-workspace type import).
+    Managers additionally get `components/dashboard/business-editor.tsx`
+    beside the personal form (2-col grid, `Manager Profile.pdf`): business
+    name / description / address / business image, all four written via
+    `authClient.updateUser` as `additionalFields` (`input: true` in
+    `lib/auth.ts`, mirrored in `lib/auth-client.ts`, serialized into
+    `UserProfile` by `lib/users.ts`).
   - **Avatar upload**: `POST /api/upload`
     (`app/api/upload/route.ts`) — session-cookie-guarded proxy that forwards
     the file to `https://api.imgbb.com/1/upload` using `IMAGEBB_API_KEY`
@@ -218,6 +299,12 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   via `PATCH …/cancel` with an inline confirm, pays via `POST …/pay`). The
   dashboard layout already redirects signed-out visitors to
   `/login?next=…`.
+- **Design PDFs**: the customer UI was replicated from `apps/web/public/
+  Customer *.pdf` (Dashboard, My Bookings, Booking Details, Profile), but those
+  four files are **deleted in the current working tree (uncommitted)** — restore
+  with `git checkout -- "apps/web/public/Customer*.pdf"` if you need the
+  original specs. The `Home`/`Booking Details`/`Manager *`/`Admin Dashboard`/
+  `Package *` PDFs are still on disk.
 - Breaking changes vs. your training data — read
   `node_modules/next/dist/docs/` (resolved from `apps/web/`, not repo root)
   before writing Next code.
