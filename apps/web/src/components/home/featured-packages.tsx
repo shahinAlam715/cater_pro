@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { CateringPackage, PaginatedResponse } from "@caterpro/shared";
 
 import { FadeIn } from "@/components/anim/fade-in";
+import { Stagger, StaggerItem } from "@/components/anim/stagger";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
 import { api } from "@/lib/api";
@@ -105,11 +106,13 @@ export function FeaturedPackages() {
           )}
 
           {state.status === "ready" && state.packages.length > 0 && (
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <Stagger className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {state.packages.map((pkg) => (
-                <PackageCard key={pkg._id} pkg={pkg} />
+                <StaggerItem key={pkg._id}>
+                  <PackageCard pkg={pkg} />
+                </StaggerItem>
               ))}
-            </div>
+            </Stagger>
           )}
 
           <div className="mt-7 flex justify-center">{allPackagesButton}</div>

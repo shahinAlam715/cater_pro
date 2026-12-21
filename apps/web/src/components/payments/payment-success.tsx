@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2, ListChecks, XCircle } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -36,6 +37,16 @@ const secondaryButtonClass =
 export function PaymentSuccess() {
   const [state, setState] = useState<ResultState>({ status: "verifying" });
   const [attempt, setAttempt] = useState(0);
+  const reduceMotion = useReducedMotion();
+
+  /** Result icon pops in with a spring (no motion for reduced-motion users). */
+  const pop = {
+    initial: reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.5 },
+    animate: { opacity: 1, scale: 1 },
+    transition: reduceMotion
+      ? { duration: 0.2 }
+      : ({ type: "spring", stiffness: 260, damping: 16 } as const),
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -100,9 +111,12 @@ export function PaymentSuccess() {
   if (state.status === "success") {
     return (
       <div className="flex flex-col items-center gap-3 py-4 text-center">
-        <span className="flex size-16 items-center justify-center rounded-full bg-[#e6eddd]">
+        <motion.span
+          {...pop}
+          className="flex size-16 items-center justify-center rounded-full bg-[#e6eddd]"
+        >
           <CheckCircle2 className="size-8 text-[#509101]" aria-hidden="true" />
-        </span>
+        </motion.span>
         <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a]">
           Payment successful!
         </h1>
@@ -131,9 +145,12 @@ export function PaymentSuccess() {
 
   return (
     <div className="flex flex-col items-center gap-3 py-4 text-center">
-      <span className="flex size-16 items-center justify-center rounded-full bg-[#fef2f2]">
+      <motion.span
+        {...pop}
+        className="flex size-16 items-center justify-center rounded-full bg-[#fef2f2]"
+      >
         <XCircle className="size-8 text-[#dc2626]" aria-hidden="true" />
-      </span>
+      </motion.span>
       <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a]">
         Payment not confirmed
       </h1>

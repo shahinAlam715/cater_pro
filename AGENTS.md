@@ -230,8 +230,31 @@ tests** — no test title contains it (27 tests skip by default).
 
 ## Web (Next.js 16)
 
+- **Animation system** — `motion/react` (framer-motion) is the standard;
+  every motion component honours `useReducedMotion`, CSS hovers use
+  `motion-safe:`/`motion-reduce:` variants. Building blocks in
+  `components/anim/`: `FadeIn` (scroll-reveal, used by all landing
+  sections) and `Stagger`/`StaggerItem` (staggered grid reveal — category
+  cards, how-it-works steps, featured packages, the `/packages` grid;
+  grids remount on filter changes so they re-reveal). Surface-by-surface:
+  Hero has a staggered entrance; `PackageCard` lifts + zooms its image on
+  hover; chat bubbles/Thinking rows rise in on append (`chat-panel.tsx`);
+  the floating widget springs open from the bottom-right origin, the
+  greeting pops in after 0.4s and the FAB icon morphs ChefHat↔X
+  (`chat-widget.tsx`, `AnimatePresence`); `BookingProgress` connectors
+  grow left→right and step circles spring in staggered, plus a pulse ring
+  on the active step — colors use `transition-colors` so the 5s status poll
+  animates instead of jumping; payment result icons pop with a spring.
+  Never add an animation that ignores reduced-motion.
 - Public pages: `/` (landing), `/packages` (grid + search/category/price/sort/
-  pagination, `limit=8`), `/packages/[id]` (detail + menu + manager card),
+  pagination, `limit=8`; **reads a landing `?category=` param** — the home
+  page's "Popular Catering Categories" cards
+  (`components/home/categories.tsx`) are `Link`s to
+  `/packages?category=<PACKAGE_CATEGORY>` so clicking one opens the browser
+  pre-filtered; `packages-browser.tsx` picks the param up from
+  `window.location.search` in a deferred effect before its first fetch
+  (`paramsRead` gate — no unfiltered flash, no `useSearchParams`/Suspense)),
+  `/packages/[id]` (detail + menu + manager card),
   `/packages/[id]/book` (booking form from `Booking Details.pdf`), **`/assistant`
   (CaterPro Assistant AI chat — `components/chat/chat-panel.tsx`)** plus the
   Stripe Checkout result pages `/payment/success` (runs the server-side

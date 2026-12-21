@@ -13,6 +13,7 @@ import {
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
+import { Stagger, StaggerItem } from "@/components/anim/stagger";
 import { api } from "@/lib/api";
 
 /** Cards per page — 2 rows of 4 on desktop, matching the design mockup. */
@@ -44,6 +45,9 @@ export function PackagesBrowser() {
   const [sort, setSort] = useState<PackageSort>("price_asc");
   const [page, setPage] = useState(1);
   const [retryKey, setRetryKey] = useState(0);
+  // False until the landing `?category=` param has been read from the URL —
+  // keeps the first (unfiltered) fetch from ever firing.
+  const [paramsRead, setParamsRead] = useState(false);
   const [state, setState] = useState<BrowserState>({ status: "loading" });
   // Category options (built-in + admin-added) — falls back to the static
   // list if the public categories endpoint is unreachable.
@@ -83,8 +87,22 @@ export function PackagesBrowser() {
     return () => clearTimeout(timer);
   }, [searchInput, search]);
 
-  // Fetch whenever the query changes.
+  // Landing filter: the home page's "Popular Catering Categories" cards link
+  // to /packages?category=… — read it from the URL once, after hydration
+  // (window only exists client-side; deferred into a microtask because
+  // react-hooks/set-state-in-effect forbids synchronous setState in an
+  // effect body — same reason payment-success defers its updates).
   useEffect(() => {
+    const initial = new URLSearchParams(window.location.search).get("category");
+    queueMicrotask(() => {
+      if (initial) setCategory(initial);
+      setParamsRead(true);
+    });
+  }, []);
+
+  // Fetch whenever the query changes (waits for the landing params above).
+  useEffect(() => {
+    if (!paramsRead) return;
     let cancelled = false;
 
     const params = new URLSearchParams();
@@ -109,7 +127,7 @@ export function PackagesBrowser() {
     return () => {
       cancelled = true;
     };
-  }, [search, category, range, sort, page, retryKey]);
+  }, [paramsRead, search, category, range, sort, page, retryKey]);
 
   /** Reset every filter back to defaults (the "clear filters" requirement). */
   const clearFilters = () => {
@@ -289,9 +307,13 @@ export function PackagesBrowser() {
 
       {state.status === "ready" && total > 0 && (
         <>
-          <div className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {result?.data.map((pkg) => <PackageCard key={pkg._id} pkg={pkg} />)}
-          </div>
+          <Stagger className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {result?.data.map((pkg) => (
+              <StaggerItem key={pkg._id}>
+                <PackageCard pkg={pkg} />
+              </StaggerItem>
+            ))}
+          </Stagger>
 
           {result && result.totalPages > 1 && (
             <nav

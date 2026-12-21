@@ -2,6 +2,7 @@
 
 import type { ChatMessage } from "@caterpro/shared";
 import { ChefHat, TriangleAlertIcon } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -49,11 +50,19 @@ interface ChatConversationProps {
  */
 export function ChatConversation({ variant }: ChatConversationProps) {
   const compact = variant === "widget";
+  const reduceMotion = useReducedMotion();
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  /** Entrance for a freshly appended row — existing rows do not re-animate. */
+  const rise = {
+    initial: { opacity: 0, y: reduceMotion ? 0 : 8 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.3, ease: [0.21, 0.47, 0.32, 0.98] as const },
+  };
 
   // Keep the newest message in view while the conversation grows. `scrollTo`
   // on the list itself (not scrollIntoView) so the widget never scrolls the
@@ -113,8 +122,9 @@ export function ChatConversation({ variant }: ChatConversationProps) {
         aria-busy={loading}
       >
         {messages.map((message, index) => (
-          <div
+          <motion.div
             key={`${message.role}-${index}`}
+            {...rise}
             className={message.role === "user" ? "flex" : "flex gap-2.5"}
           >
             {message.role === "assistant" ? (
@@ -133,11 +143,11 @@ export function ChatConversation({ variant }: ChatConversationProps) {
             >
               {message.content}
             </p>
-          </div>
+          </motion.div>
         ))}
 
         {loading ? (
-          <div className="flex gap-2.5">
+          <motion.div {...rise} className="flex gap-2.5">
             <span
               className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[#e6eddd]"
               aria-hidden="true"
@@ -151,7 +161,7 @@ export function ChatConversation({ variant }: ChatConversationProps) {
               <Spinner className="size-4 text-[#509101]" />
               Thinking…
             </p>
-          </div>
+          </motion.div>
         ) : null}
 
         <div ref={bottomRef} />

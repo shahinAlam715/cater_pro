@@ -2,6 +2,7 @@
 
 import type { BookingStatus, PaymentStatus } from "@caterpro/shared";
 import { Ban, Calendar, Check, CheckCheck, Clock } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@/lib/utils";
 
@@ -64,6 +65,8 @@ const TRACK_STEPS = [
  * grey; `cancelled` / `rejected` show a terminal banner instead.
  */
 export function BookingProgress({ status }: { status: BookingStatus }) {
+  const reduceMotion = useReducedMotion();
+
   if (status === "cancelled" || status === "rejected") {
     const isCancelled = status === "cancelled";
     return (
@@ -104,25 +107,54 @@ export function BookingProgress({ status }: { status: BookingStatus }) {
             className="relative flex flex-col items-center text-center"
             aria-current={isCurrent ? "step" : undefined}
           >
-            {/* connector line between steps */}
+            {/* connector line between steps — grows left→right on reveal and
+                cross-fades grey→green as the booking advances (live poll) */}
             {index > 0 && (
-              <span
+              <motion.span
                 aria-hidden="true"
+                initial={reduceMotion ? false : { scaleX: 0 }}
+                whileInView={{ scaleX: 1 }}
+                viewport={{ once: true }}
+                transition={{
+                  duration: 0.35,
+                  delay: index * 0.14,
+                  ease: [0.21, 0.47, 0.32, 0.98] as const,
+                }}
                 className={cn(
-                  "absolute right-1/2 top-4 hidden h-0.5 w-full sm:block",
+                  "absolute right-1/2 top-4 hidden h-0.5 w-full origin-left transition-colors duration-300 sm:block",
                   index <= currentIndex ? "bg-[#509101]" : "bg-[#e5e7eb]",
                 )}
               />
             )}
-            <span
+            {/* step circle — springs in sequence; colors transition so a
+                status change from the5s poll animates instead of jumping */}
+            <motion.span
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.6 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{
+                type: "spring",
+                stiffness: 300,
+                damping: 22,
+                delay: index * 0.14 + 0.08,
+              }}
               className={cn(
-                "relative z-10 flex size-8 items-center justify-center rounded-full border-2 bg-white sm:size-10",
+                "relative z-10 flex size-8 items-center justify-center rounded-full border-2 bg-white transition-colors duration-300 sm:size-10",
                 isDone ? "border-[#509101] text-[#509101]" : "border-[#e5e7eb] text-[#9ca3af]",
                 isCurrent && "bg-[#509101] text-white",
               )}
             >
               <Icon className="size-4" aria-hidden="true" />
-            </span>
+              {/* gentle pulse on the active step (skipped for reduced motion) */}
+              {isCurrent && !reduceMotion ? (
+                <motion.span
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full border-2 border-[#509101]"
+                  animate={{ scale: [1, 1.35, 1], opacity: [0.55, 0, 0.55] }}
+                  transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                />
+              ) : null}
+            </motion.span>
             <span
               className={cn(
                 "mt-2 font-heading text-[10px] font-semibold leading-tight sm:text-[12px]",

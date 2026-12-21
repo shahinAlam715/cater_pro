@@ -16,15 +16,15 @@ interface PackageCardProps {
  */
 export function PackageCard({ pkg }: PackageCardProps) {
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl bg-[#f3f3f3]">
-      <div className="relative aspect-[15/8] w-full bg-[#e6eddd]">
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl bg-[#f3f3f3] motion-safe:transition-all motion-safe:duration-300 motion-safe:hover:-translate-y-1 motion-safe:hover:shadow-[0_16px_32px_rgba(0,0,0,0.1)]">
+      <div className="relative aspect-[15/8] w-full overflow-hidden bg-[#e6eddd]">
         {pkg.image ? (
           <Image
             src={pkg.image}
             alt={pkg.name}
             fill
             sizes="(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-            className="object-cover"
+            className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
           />
         ) : (
           <span className="flex h-full items-center justify-center">

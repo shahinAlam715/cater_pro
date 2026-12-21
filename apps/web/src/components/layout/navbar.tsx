@@ -20,9 +20,9 @@ const linkClass =
 const primaryPill =
   "rounded-full bg-[#050505] px-[18px] py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-white transition-colors hover:bg-[#1f1f1f]";
 
-/** Login/Register pills for guests, Dashboard pill for signed-in users. */
+/** Login/Register pills for guests; name + Dashboard pill for signed-in users. */
 function AuthActions({ onNavigate }: { onNavigate?: () => void }) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
 
   if (status === "loading") {
     // Reserve the final width so the bar does not jump when the session resolves.
@@ -31,9 +31,19 @@ function AuthActions({ onNavigate }: { onNavigate?: () => void }) {
 
   if (status === "authenticated") {
     return (
-      <Link href="/dashboard" onClick={onNavigate} className={primaryPill}>
-        Dashboard
-      </Link>
+      <div className="flex items-center gap-2.5">
+        {user?.name ? (
+          <span
+            title={user.name}
+            className="max-w-[150px] truncate font-heading text-[14px] font-semibold leading-[1.4] text-[#111111]"
+          >
+            {user.name}
+          </span>
+        ) : null}
+        <Link href="/dashboard" onClick={onNavigate} className={primaryPill}>
+          Dashboard
+        </Link>
+      </div>
     );
   }
 
