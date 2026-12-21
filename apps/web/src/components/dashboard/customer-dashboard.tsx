@@ -49,9 +49,10 @@ const EXPLORE_LIMIT = 6;
 /**
  * Customer dashboard (`Customer Dashboard.pdf` + `Customer My Bookings.pdf`)
  * — **tab-style views**: the sidebar swaps the panel below between
- * Overview (KPIs), Explore Packages (card grid), My Bookings (View/Cancel
- * table, no Pay row buttons — payment happens on the booking details page),
- * and the editable Profile.
+ * Overview (KPIs), Explore Packages (card grid), My Bookings (View / Cancel /
+ * Pay Now once the manager marks the event Completed), and the editable
+ * Profile. The bookings list polls silently so a manager's status change
+ * shows up without a manual refresh.
  */
 export function CustomerDashboard({ user }: { user: UserProfile }) {
   const [data, setData] = useState<CustomerData | null>(null);
@@ -85,6 +86,24 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
 
   useEffect(() => load(), [load, retryKey]);
 
+  // Auto-refresh: the manager's Confirm/In Progress/Complete must reach this
+  // screen without the customer reloading. Silent (no loading skeleton, no
+  // failed state) — a transient poll error just keeps the last snapshot.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      api
+        .get<BookingListResponse>("/api/v1/bookings")
+        .then((response) =>
+          setData((prev) => (prev ? { ...prev, bookings: response.data } : prev)),
+        )
+        .catch(() => {
+          /* keep the last snapshot */
+        });
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, []);
+
   async function handleCancel(booking: Booking) {
     setBusyId(booking._id);
     try {
@@ -94,6 +113,26 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     } catch (error) {
       toast.error(
         error instanceof ApiError ? error.message : "Could not cancel the booking.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Simulated payment from the row — same endpoint as the details page. */
+  async function handlePay(booking: Booking) {
+    setBusyId(booking._id);
+    try {
+      const response = await api.post<{
+        data: { payment: { transactionId: string; amount: number } };
+      }>(`/api/v1/bookings/${booking._id}/pay`);
+      toast.success("Payment recorded!", {
+        description: `Transaction ${response.data.payment.transactionId} · ৳${money(response.data.payment.amount)}`,
+      });
+      setRetryKey((key) => key + 1);
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError ? error.message : "Could not process the payment.",
       );
     } finally {
       setBusyId(null);
@@ -155,9 +194,20 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
       render: (booking) => {
         const isBusy = busyId === booking._id;
         const canCancel = booking.bookingStatus === "pending";
+        const canPay = booking.bookingStatus === "completed" && booking.paymentStatus !== "paid";
 
         return (
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {canPay && (
+              <button
+                type="button"
+                onClick={() => void handlePay(booking)}
+                disabled={isBusy}
+                className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
+              >
+                {isBusy ? "Processing…" : "Pay Now"}
+              </button>
+            )}
             {canCancel && (
               <button
                 type="button"
@@ -305,7 +355,6 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
                 rows.filter(
                   (b) =>
                     b.bookingStatus === "confirmed" ||
-                    b.bookingStatus === "preparation" ||
                     b.bookingStatus === "in-progress",
                 ).length,
               )}

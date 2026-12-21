@@ -5,7 +5,7 @@ App Router), `packages/shared` (Zod schemas, roles, API types — single source 
 truth). `README.md` documents the milestone-1 design (auth flow, RBAC matrix,
 error envelope) but **parts of it are now stale** — trust the code.
 
-## Status — all commands green (verified 2026-12-20)
+## Status — all commands green (verified 2026-12-21)
 
 Auth was mid-refactor (`src/lib/*` deleted, `config/env.ts` commented out).
 It has been **restored** — recovered from git history (commit `d81214a`,
@@ -37,8 +37,9 @@ npm test               # vitest, api workspace only
 npm run build          # shared → api → web
 ```
 
-Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
-`npx vitest run -t "RBAC"`.
+Single test (from `apps/api`): `npx vitest run tests/roles.test.ts` (3 pass),
+or `npx vitest run -t "shared roles"`. A `-t "RBAC"` filter matches **0
+tests** — no test title contains it (27 tests skip by default).
 
 ## Gotchas
 
@@ -208,8 +209,10 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   - **Data** (all client-side): customer → bookings + `services?limit=100`
     (KPIs, `#explore` Explore Packages grid reusing `PackageCard` — first 6
     plus a "View all" link, `#mybookings` table per `Customer My Bookings.pdf`
-    with **ID/Package/Date/Guests/Total/Payment/Status/Action — View + Cancel
-    only, no Pay row buttons**); manager → bookings +
+    with **ID/Package/Date/Guests/Total/Payment/Status/Action — View +
+    Cancel (pending) + Pay Now (completed & unpaid)**, and the bookings list
+    **polls every 5 s** (silent, skipped while the tab is hidden) so a
+    manager's status change shows up without a refresh); manager → bookings +
     `services?limit=100` filtered client-side by `managerId` +
     `payments` filtered by `managerId` (Accept/Reject calls
     `PATCH /bookings/:id/status`); admin → bookings + `users` + services +
@@ -221,9 +224,9 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
     revenue chart (Customer/Event/Date/Guests/Total/Action); the `#requests`
     view adds Location + Package columns and the "price is fixed" note;
     `#events` (Confirmed Events) has status **filter pills**
-    (confirmed/preparation/in-progress/completed, default `confirmed`) and an
+    (confirmed/in-progress/completed, default `confirmed`) and an
     Update column that advances one step via `PATCH /bookings/:id/status`
-    (`Mark Preparation` → `Mark In Progress` → `Mark Completed` → `Done`);
+    (`In Progress` → `Complete` → `Done`);
     `#payments` is "Payments & Revenue" — 4 KPI tiles + a merged table of
     paid payments **and** completed-but-unpaid bookings ("Awaiting Payment"
     rows come from the bookings list, not the payments API), each row with a
@@ -293,18 +296,21 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts`, or
   (`components/bookings/booking-details.tsx` — per
   `Customer Booking Details.pdf`: header **`Booking {shortId}`** with status
   + payment badges, "Current:" shows `BOOKING_STATUS_LABELS` (tracker steps
-  are Pending/Confirmed/Preparation/In Progress/Completed), "Special notes";
-  fetches `GET /api/v1/bookings/:id`, renders `BookingProgress` +
+  are Pending/Confirmed/In Progress/Completed), "Special notes";
+  fetches `GET /api/v1/bookings/:id` (re-polls every 5 s while loaded, so
+  manager status changes and the Pay button appear live), renders
+  `BookingProgress` +
   `BookingStatusBadge` from `components/bookings/booking-status.tsx`, cancels
   via `PATCH …/cancel` with an inline confirm, pays via `POST …/pay`). The
   dashboard layout already redirects signed-out visitors to
   `/login?next=…`.
-- **Design PDFs**: the customer UI was replicated from `apps/web/public/
-  Customer *.pdf` (Dashboard, My Bookings, Booking Details, Profile), but those
-  four files are **deleted in the current working tree (uncommitted)** — restore
-  with `git checkout -- "apps/web/public/Customer*.pdf"` if you need the
-  original specs. The `Home`/`Booking Details`/`Manager *`/`Admin Dashboard`/
-  `Package *` PDFs are still on disk.
+- **Design PDFs**: the specs for the customer **and manager** dashboards
+  (`Customer *.pdf` ×4, `Manager *.pdf` ×6) were **deleted in commit
+  `61952a6`** ("setup admin dashboard", committed — the working tree is clean,
+  so `git checkout -- …` will NOT restore them). Recover the originals with
+  `git checkout 61952a6^ -- "apps/web/public/Customer*.pdf" "apps/web/public/Manager*.pdf"`.
+  Still on disk in `apps/web/public/`: `Admin *.pdf` (7, incl. Dashboard),
+  `Home.pdf`, `Booking Details.pdf`, `All Packages.pdf`, `Package Details.pdf`.
 - Breaking changes vs. your training data — read
   `node_modules/next/dist/docs/` (resolved from `apps/web/`, not repo root)
   before writing Next code.

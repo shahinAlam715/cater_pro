@@ -104,6 +104,26 @@ export function BookingDetails() {
     };
   }, [id, retryKey]);
 
+  // Live status: the manager's Confirm/In Progress/Complete (and the Pay
+  // button it unlocks) must appear here without a manual refresh. Silent —
+  // only replaces an already-loaded snapshot, never touches loading/error.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      api
+        .get<BookingDetailResponse>(`/api/v1/bookings/${id}`)
+        .then((response) =>
+          setState((prev) =>
+            prev.status === "ready" ? { status: "ready", detail: response.data } : prev,
+          ),
+        )
+        .catch(() => {
+          /* keep the last snapshot */
+        });
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [id]);
+
   const reload = (): void => {
     setState({ status: "loading" });
     setRetryKey((key) => key + 1);

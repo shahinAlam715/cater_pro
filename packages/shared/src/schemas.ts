@@ -246,7 +246,6 @@ export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
 export const BOOKING_STATUSES = [
   "pending",
   "confirmed",
-  "preparation",
   "in-progress",
   "completed",
   "rejected",
@@ -259,7 +258,6 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 export const MANAGER_BOOKING_STATUSES = [
   "confirmed",
   "rejected",
-  "preparation",
   "in-progress",
   "completed",
 ] as const;

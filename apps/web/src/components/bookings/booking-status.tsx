@@ -1,7 +1,7 @@
 "use client";
 
 import type { BookingStatus, PaymentStatus } from "@caterpro/shared";
-import { Ban, Calendar, Check, CheckCheck, ChefHat, Clock } from "lucide-react";
+import { Ban, Calendar, Check, CheckCheck, Clock } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
   pending: "Pending",
   confirmed: "Confirmed",
-  preparation: "Preparation",
   "in-progress": "In Progress",
   completed: "Completed",
   rejected: "Rejected",
@@ -19,7 +18,6 @@ export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
 const STATUS_STYLES: Record<BookingStatus, string> = {
   pending: "bg-[#fef3c7] text-[#92400e]",
   confirmed: "bg-[#dbeafe] text-[#1d4ed8]",
-  preparation: "bg-[#e0e7ff] text-[#4338ca]",
   "in-progress": "bg-[#e0e7ff] text-[#4338ca]",
   completed: "bg-[#e6eddd] text-[#457f01]",
   rejected: "bg-[#fee2e2] text-[#b91c1c]",
@@ -57,7 +55,6 @@ export function PaymentStatusBadge({ status, className }: { status: PaymentStatu
 const TRACK_STEPS = [
   { key: "pending", label: "Pending", icon: Clock },
   { key: "confirmed", label: "Confirmed", icon: Check },
-  { key: "preparation", label: "Preparation", icon: ChefHat },
   { key: "in-progress", label: "In Progress", icon: Calendar },
   { key: "completed", label: "Completed", icon: CheckCheck },
 ] as const satisfies ReadonlyArray<{ key: BookingStatus; label: string; icon: typeof Clock }>;
@@ -93,7 +90,7 @@ export function BookingProgress({ status }: { status: BookingStatus }) {
 
   return (
     <ol
-      className="grid grid-cols-5 gap-1 sm:gap-2"
+      className="grid grid-cols-4 gap-1 sm:gap-2"
       aria-label={`Booking progress: ${BOOKING_STATUS_LABELS[status]}`}
     >
       {TRACK_STEPS.map((step, index) => {

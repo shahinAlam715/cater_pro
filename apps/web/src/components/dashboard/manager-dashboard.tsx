@@ -53,7 +53,6 @@ type ManagerData = {
 /** Status pills on the Confirmed Events view (`Manager Confirmed Events.pdf`). */
 const EVENT_FILTERS = [
   { status: "confirmed", label: "Confirmed" },
-  { status: "preparation", label: "Preparation" },
   { status: "in-progress", label: "In Progress" },
   { status: "completed", label: "Completed" },
 ] as const;
@@ -64,9 +63,8 @@ type EventFilter = (typeof EVENT_FILTERS)[number]["status"];
 const NEXT_STEP: Partial<
   Record<BookingStatus, { next: BookingStatus; label: string }>
 > = {
-  confirmed: { next: "preparation", label: "Mark Preparation" },
-  preparation: { next: "in-progress", label: "Mark In Progress" },
-  "in-progress": { next: "completed", label: "Mark Completed" },
+  confirmed: { next: "in-progress", label: "In Progress" },
+  "in-progress": { next: "completed", label: "Complete" },
 };
 
 const METHOD_LABELS: Record<string, string> = {
@@ -365,7 +363,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
               void updateStatus(
                 booking,
                 step.next,
-                `Booking ${shortId(booking._id)} → ${step.label.replace("Mark ", "")}.`,
+                `Booking ${shortId(booking._id)} → ${step.label}.`,
               )
             }
             disabled={isBusy}
