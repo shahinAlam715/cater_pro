@@ -122,6 +122,31 @@ tests** — no test title contains it (27 tests skip by default).
   are idempotently seeded into the `categories` collection on first read so
   Edit/Delete always has documents; delete returns `409` while any package
   still uses the name).
+- **CaterPro Assistant (AI chat)**: `POST /api/v1/chats`
+  (`modules/chat/`: `chat.route.ts` → `chat.service.ts`) — **public** on
+  purpose (shoppers ask before signing in), body validated with
+  `chatRequestSchema` (`{ messages: [{ role: user|assistant, content ≤2000 }] }`,
+  ≥1 ≤20 messages; the **client owns the history** — nothing is stored
+  server-side), answers `{ data: { message } }`. Gemini via `@google/genai`
+  (`ai.models.generateContent` + `config.systemInstruction`), key/model read
+  from `GEMINI_API_KEY` / `GEMINI_AI_MODEL` (apps/api/.env through
+  `getGeminiKey()` — **backend only, never sent to the browser**), model falls
+  back to `gemini-3.8-flash` when unset (the old `gemini-2.0-flash` is gone —
+  Google returns 404 for it). The system instruction is **rebuilt from live
+  Mongo package docs on every request** (id | name | category | ৳/person |
+  min guests | available/HIDDEN | menu names only) plus hard ground rules:
+  never invent a package/price/menu/availability, prices are per person
+  (total = ৳pp × guests — show the math), exact date availability is the
+  Catering Manager's call, booking/payment answers come from a fixed FAQ in
+  the prompt, reply in the customer's language (Bangla/Banglish). Transient
+  provider errors (429/503 "high demand" — **common with the configured
+  `gemma-4-26b-a4b-it`**, and `thinkingBudget` is NOT supported by it) are
+  retried up to 3× with backoff before the friendly `503 SERVICE_UNAVAILABLE`
+  the UI shows with a Retry. Per-IP in-memory rate limit: **20 msgs/min,
+  checked before any AI call** → `429` with code `CONFLICT` (the shared
+  `ApiErrorCode` set has no 429-specific code). Missing key → lazy
+  `503 SERVICE_UNAVAILABLE` (mirrors `lib/stripe.ts`); Gemini failures are
+  logged sanitized (AIza-key regex redacted).
 - **Package `category` is a free string** (`createPackageSchema` /
   `packageListQuerySchema` no longer use the `PACKAGE_CATEGORIES` enum):
   categories are DB-backed so the admin can add new ones. The service layer
@@ -207,7 +232,8 @@ tests** — no test title contains it (27 tests skip by default).
 
 - Public pages: `/` (landing), `/packages` (grid + search/category/price/sort/
   pagination, `limit=8`), `/packages/[id]` (detail + menu + manager card),
-  `/packages/[id]/book` (booking form from `Booking Details.pdf`), plus the
+  `/packages/[id]/book` (booking form from `Booking Details.pdf`), **`/assistant`
+  (CaterPro Assistant AI chat — `components/chat/chat-panel.tsx`)** plus the
   Stripe Checkout result pages `/payment/success` (runs the server-side
   verify) and `/payment/failure` (cancel landing). Booking
   details page: `/dashboard/customer/bookings/[id]` (details + progress
@@ -215,10 +241,22 @@ tests** — no test title contains it (27 tests skip by default).
   `lib/api.ts` — there are no server-side data fetches yet. Pages that export
   their own `metadata` get a specific `<title>` (`/packages`,
   `/packages/[id]/book`, `/dashboard/customer/bookings/[id]`,
-  `/payment/success`, `/payment/failure`); `/packages/[id]`
+  `/payment/success`, `/payment/failure`, `/assistant`); `/packages/[id]`
   falls back to the root metadata. Cards are
   shared: `components/packages/package-card.tsx` (`PackageCard` +
   `PackageCardSkeleton`).
+- **Floating AI assistant widget**: `components/chat/chat-widget.tsx`
+  (`ChatWidget`) is mounted once in `app/layout.tsx` and renders a static
+  bottom-right bubble (`fixed bottom-5 right-5 z-50` — navbar is `z-40`) on
+  **every page**: closed it shows the standing greeting **"How can I help
+  you?"** button + a round ChefHat FAB; clicking either opens a compact
+  chat window (`min(92vw,380px)` × `min(72vh,560px)`, green header, Esc to
+  close) that reuses `ChatConversation` from `components/chat/chat-panel.tsx`
+  — the same component the `/assistant` page uses (`variant="page" |
+  "widget"`; the conversation keeps its history in React state and posts it
+  to `POST /api/v1/chats` each turn). The widget **hides itself on
+  `/assistant`** (`usePathname()`), and there is deliberately **no navbar
+  link** — the bubble is the entry point everywhere.
 - Dashboard (`/dashboard`) is **role-based**, designed after the PDFs in
   `apps/web/public` (`Customer / Manager / Admin Dashboard.pdf`):
   `app/dashboard/page.tsx` switches on `user.role` between

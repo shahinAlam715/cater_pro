@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Outfit } from "next/font/google";
 
 import { AuthProvider } from "@/components/auth/auth-provider";
+import { ChatWidget } from "@/components/chat/chat-widget";
 import { Toaster } from "@/components/ui/sonner";
 
 import "./globals.css";
@@ -38,6 +39,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <AuthProvider>{children}</AuthProvider>
+        {/* Floating CaterPro Assistant bubble — bottom-right on every page. */}
+        <ChatWidget />
         <Toaster position="top-right" richColors closeButton />
       </body>
     </html>

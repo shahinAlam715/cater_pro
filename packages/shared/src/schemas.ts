@@ -330,6 +330,36 @@ export const verifyPaymentSchema = z.object({
 
 export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
 
+/* ------------------------------------------------------------------ */
+/* AI Catering Assistant — POST /api/v1/chats                          */
+/* ------------------------------------------------------------------ */
+
+/** One message of the assistant conversation (client keeps the history). */
+export const chatMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z
+    .string()
+    .trim()
+    .min(1, "Message cannot be empty.")
+    .max(2000, "Messages must be at most 2000 characters."),
+});
+
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+/**
+ * Body of `POST /api/v1/chats` — the conversation so far. The server keeps
+ * no history between requests; it forwards only the most recent messages
+ * (plus live package data as the system instruction) to the AI provider.
+ */
+export const chatRequestSchema = z.object({
+  messages: z
+    .array(chatMessageSchema)
+    .min(1, "At least one message is required.")
+    .max(20, "Conversation is too long — please start a new chat."),
+});
+
+export type ChatRequestInput = z.infer<typeof chatRequestSchema>;
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
