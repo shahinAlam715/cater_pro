@@ -5,6 +5,7 @@ import type {
   BookingListResponse,
   CateringPackage,
   PaginatedResponse,
+  PaymentRecord,
   UserProfile,
 } from "@caterpro/shared";
 import {
@@ -41,6 +42,7 @@ import { ApiError, api } from "@/lib/api";
 type CustomerData = {
   bookings: Booking[];
   packages: CateringPackage[];
+  payments: PaymentRecord[];
 };
 
 /** How many packages the in-dashboard Explore grid shows before "View all". */
@@ -49,10 +51,10 @@ const EXPLORE_LIMIT = 6;
 /**
  * Customer dashboard (`Customer Dashboard.pdf` + `Customer My Bookings.pdf`)
  * — **tab-style views**: the sidebar swaps the panel below between
- * Overview (KPIs), Explore Packages (card grid), My Bookings (View / Cancel /
- * Pay Now once the manager marks the event Completed), and the editable
- * Profile. The bookings list polls silently so a manager's status change
- * shows up without a manual refresh.
+ * Overview (KPIs + payment history), Explore Packages (card grid), My
+ * Bookings (View / Cancel / Pay Now → Stripe once the manager marks the
+ * event Completed), and the editable Profile. The bookings list polls
+ * silently so a manager's status change shows up without a manual refresh.
  */
 export function CustomerDashboard({ user }: { user: UserProfile }) {
   const [data, setData] = useState<CustomerData | null>(null);
@@ -67,10 +69,15 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     Promise.all([
       api.get<BookingListResponse>("/api/v1/bookings"),
       api.get<PaginatedResponse<CateringPackage>>("/api/v1/services?limit=100"),
+      api.get<{ data: PaymentRecord[] }>("/api/v1/payments"),
     ])
-      .then(([bookings, services]) => {
+      .then(([bookings, services, payments]) => {
         if (cancelled) return;
-        setData({ bookings: bookings.data, packages: services.data });
+        setData({
+          bookings: bookings.data,
+          packages: services.data,
+          payments: payments.data,
+        });
       })
       .catch(() => {
         if (!cancelled) {
@@ -119,20 +126,29 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     }
   }
 
-  /** Simulated payment from the row — same endpoint as the details page. */
+  /**
+   * Pay Now — opens Stripe's hosted payment page for the full amount. The
+   * server returns the checkout URL; the browser navigates there (a full
+   * page load, since checkout lives on Stripe's domain) and Stripe brings
+   * the customer back to the booking details page, which verifies the
+   * session server-side.
+   */
   async function handlePay(booking: Booking) {
     setBusyId(booking._id);
     try {
       const response = await api.post<{
-        data: { payment: { transactionId: string; amount: number } };
+        data: { url: string | null; alreadyPaid: boolean };
       }>(`/api/v1/bookings/${booking._id}/pay`);
-      toast.success("Payment recorded!", {
-        description: `Transaction ${response.data.payment.transactionId} · ৳${money(response.data.payment.amount)}`,
-      });
-      setRetryKey((key) => key + 1);
+      if (response.data.alreadyPaid || !response.data.url) {
+        // Stripe already captured the money (e.g. a redirect was missed).
+        toast.success("This booking has already been paid.");
+        setRetryKey((key) => key + 1);
+        return;
+      }
+      window.location.href = response.data.url;
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not process the payment.",
+        error instanceof ApiError ? error.message : "Could not start the payment.",
       );
     } finally {
       setBusyId(null);
@@ -231,6 +247,51 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
   ];
 
   const loading = data === null && !failed;
+  const paymentRows = data?.payments ?? [];
+
+  /** Payment history table (every verified Stripe transaction). */
+  const paymentColumns: Column<PaymentRecord>[] = [
+    {
+      key: "transaction",
+      header: "Transaction",
+      render: (payment) => (
+        <span className="font-mono text-[12px] text-[#6b7280]">{payment.transactionId}</span>
+      ),
+    },
+    {
+      key: "booking",
+      header: "Booking",
+      render: (payment) => (
+        <span className="font-semibold">{shortId(payment.bookingId)}</span>
+      ),
+    },
+    {
+      key: "amount",
+      header: "Amount",
+      className: "text-right",
+      render: (payment) => (
+        <span className="font-semibold">৳{money(payment.amount)}</span>
+      ),
+    },
+    {
+      key: "method",
+      header: "Method",
+      render: (payment) => <span className="capitalize">{payment.paymentMethod}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (payment) => <PaymentStatusBadge status={payment.paymentStatus} />,
+    },
+    {
+      key: "date",
+      header: "Paid at",
+      render: (payment) => {
+        const at = payment.paidAt ?? payment.createdAt;
+        return at ? formatDate(at) : "—";
+      },
+    },
+  ];
 
   // Profile only needs the session user — available even while the rest
   // of the dashboard data is loading or failed.
@@ -364,6 +425,30 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
           </>
         )}
       </div>
+
+      {/* Payment history — every verified transaction */}
+      <Section
+        id="payments"
+        title="Payment History"
+        description="Every completed payment for your bookings."
+      >
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            columns={paymentColumns}
+            rows={paymentRows}
+            rowKey={(payment) => payment._id}
+            minWidth={760}
+            emptyTitle="No payments yet"
+            emptyDescription="Payments appear here after the event is completed and you pay."
+          />
+        )}
+      </Section>
     </div>
   );
 }

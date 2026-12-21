@@ -124,6 +124,49 @@ export function BookingDetails() {
     return () => clearInterval(timer);
   }, [id]);
 
+  // Stripe Checkout sends the browser back with ?payment=success&session_id=…
+  // (or ?payment=cancelled). Parsed from window.location.search to avoid a
+  // useSearchParams/Suspense boundary; the verify call re-checks the session
+  // with Stripe and is idempotent server-side. Runs once the first snapshot
+  // is in, so its refresh can't be overwritten by the initial fetch.
+  useEffect(() => {
+    if (state.status !== "ready") return;
+
+    const params = new URLSearchParams(window.location.search);
+    const outcome = params.get("payment");
+    if (!outcome) return;
+
+    // Strip the query so a refresh doesn't replay the flow.
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+
+    if (outcome === "cancelled") {
+      toast.info("Payment cancelled — you can pay anytime after the event completes.");
+      return;
+    }
+
+    const sessionId = params.get("session_id");
+    if (outcome === "success" && sessionId) {
+      api
+        .post<{ data: { payment: { transactionId: string; amount: number } } }>(
+          `/api/v1/bookings/${id}/pay/verify`,
+          { sessionId },
+        )
+        .then((response) => {
+          toast.success("Payment verified — thank you!", {
+            description: `Transaction ${response.data.payment.transactionId} · ৳${money(response.data.payment.amount)}`,
+          });
+        })
+        .catch((error: unknown) => {
+          toast.error(
+            error instanceof ApiError
+              ? error.message
+              : "The payment could not be verified. Please contact support.",
+          );
+        })
+        .finally(() => setRetryKey((key) => key + 1));
+    }
+  }, [id, state]);
+
   const reload = (): void => {
     setState({ status: "loading" });
     setRetryKey((key) => key + 1);
@@ -148,16 +191,20 @@ export function BookingDetails() {
   async function handlePay() {
     setAction("paying");
     try {
-      const response = await api.post<{ data: { payment: { transactionId: string; amount: number } } }>(
-        `/api/v1/bookings/${id}/pay`,
-      );
-      toast.success("Payment recorded!", {
-        description: `Transaction ${response.data.payment.transactionId} · ৳${money(response.data.payment.amount)}`,
-      });
-      reload();
+      const response = await api.post<{
+        data: { url: string | null; alreadyPaid: boolean };
+      }>(`/api/v1/bookings/${id}/pay`);
+      if (response.data.alreadyPaid || !response.data.url) {
+        // Stripe already captured the money (e.g. a redirect was missed).
+        toast.success("This booking has already been paid.");
+        reload();
+        return;
+      }
+      // Full page navigation — Stripe's hosted checkout lives on its domain.
+      window.location.href = response.data.url;
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not process the payment. Please try again.",
+        error instanceof ApiError ? error.message : "Could not start the payment. Please try again.",
       );
     } finally {
       setAction("idle");
