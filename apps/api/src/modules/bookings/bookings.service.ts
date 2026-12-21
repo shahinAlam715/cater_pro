@@ -7,9 +7,12 @@ import type {
   Role,
 } from "@caterpro/shared";
 import { ObjectId, type Document, type Filter } from "mongodb";
+import type Stripe from "stripe";
 
 import { dataBase } from "../../config/db.js";
+import { getEnv } from "../../config/env.js";
 import { ApiError } from "../../lib/http.js";
+import { getStripe } from "../../lib/stripe.js";
 import { paymentCollection, type Payment } from "../payments/payments.model.js";
 import { findManager, findPackageById } from "../service/services.service.js";
 import { bookingCollection, type Booking } from "./bookings.model.js";
@@ -24,8 +27,9 @@ import { bookingCollection, type Booking } from "./bookings.model.js";
  *  - only the owner (or admin) sees/edits a booking, only the owning manager
  *    (or admin) advances its status;
  *  - cancel is allowed only while `pending`;
- *  - payment is allowed only after the manager marked the event `completed`,
- *    and writes a payment record + flips `paymentStatus` in one call.
+ *  - payment (Stripe Checkout) opens only after the manager marked the event
+ *    `completed`, and the booking flips to `paid` only after the server has
+ *    verified the session against Stripe — never from client input.
  */
 
 /** Who is acting — structurally `AuthContext` from the authenticate middleware. */
@@ -56,7 +60,8 @@ const iso = (value: Date | string | undefined): string | undefined =>
   value === undefined ? undefined : new Date(value).toISOString();
 
 function toWireBooking(doc: Booking): BookingListResponse["data"][number] {
-  const { _id, eventDate, createdAt, updatedAt, ...rest } = doc;
+  // `stripeSessionId` is intentionally dropped — Stripe ids stay server-side.
+  const { _id, eventDate, createdAt, updatedAt, stripeSessionId: _session, ...rest } = doc;
   return {
     ...rest,
     _id: String(_id ?? ""),
@@ -163,7 +168,7 @@ export async function getBookingDetail(
   id: string,
   viewer: BookingViewer,
 ): Promise<BookingDetailResponse["data"] | null> {
-  const booking = await findBookingById(id);
+  let booking = await findBookingById(id);
   if (!booking) return null;
 
   assertCanView(booking, viewer);
@@ -171,10 +176,24 @@ export async function getBookingDetail(
   const pkg = booking.packageId ? await findPackageById(booking.packageId) : null;
   const manager = pkg?.managerId ? await findManager(pkg.managerId) : null;
 
-  const payment = await paymentCollection.findOne(
+  let payment = await paymentCollection.findOne(
     { bookingId: String(booking._id ?? id) },
     { sort: { createdAt: -1 } },
   );
+
+  // Lazy settlement: a Stripe payment whose success redirect never ran
+  // (closed tab) is picked up here, so the page flips to Paid on its own.
+  if (
+    !payment &&
+    booking.bookingStatus === "completed" &&
+    booking.paymentStatus !== "paid"
+  ) {
+    const settled = await settleFromStoredSession(booking);
+    if (settled) {
+      booking = settled.booking;
+      payment = settled.payment;
+    }
+  }
 
   return {
     booking: toWireBooking(booking),
@@ -317,17 +336,38 @@ export async function setBookingStatus(
   return toWireBooking(updated);
 }
 
+/* ------------------------------------------------------------------ */
+/* Payment — Stripe Checkout, Pay After Service Completion             */
+/* ------------------------------------------------------------------ */
+
+/** Stripe Checkout redirect handed to the browser by `POST /:id/pay`. */
+export interface CheckoutRedirect {
+  /** Hosted Stripe payment page — `null` when `alreadyPaid` is true. */
+  url: string | null;
+  sessionId: string;
+  /** True when Stripe already captured the money (retry after a missed redirect). */
+  alreadyPaid: boolean;
+}
+
+/** Wire result of a settled payment: updated booking + its `payments` record. */
+export interface SettledPayment {
+  booking: BookingListResponse["data"][number];
+  payment: BookingPayment;
+}
+
 /**
- * Simulated full payment — only after the manager marked the event Completed.
+ * Opens (or reuses) the Stripe Checkout session for a completed booking.
  *
- * The amount is taken from `booking.totalAmount` (written once, server-side,
- * at creation), never from the request body. Writes a `payments` record with
- * a mock transaction id and flips the booking to `paid`.
+ * Guards: owner only, `completed` only, never on an already-paid booking.
+ * The amount is `booking.totalAmount` (written once, server-side, at
+ * creation) — no request body reaches the price. A still-open session is
+ * reused so retries and extra tabs can never mint a second chargeable
+ * session for the same booking.
  */
-export async function payBooking(
+export async function createCheckoutSession(
   id: string,
   viewer: BookingViewer,
-): Promise<{ booking: BookingListResponse["data"][number]; payment: BookingPayment }> {
+): Promise<CheckoutRedirect> {
   const booking = await findBookingById(id);
   if (!booking) {
     throw new ApiError(404, "NOT_FOUND", "Booking not found.");
@@ -345,43 +385,206 @@ export async function payBooking(
     throw new ApiError(409, "CONFLICT", "This booking has already been paid.");
   }
 
+  const stripe = getStripe();
+
+  if (booking.stripeSessionId) {
+    try {
+      const existing = await stripe.checkout.sessions.retrieve(booking.stripeSessionId);
+      if (existing.status === "open" && existing.url) {
+        return { url: existing.url, sessionId: existing.id, alreadyPaid: false };
+      }
+      if (existing.status === "complete" && existing.payment_status === "paid") {
+        // The customer paid but the success redirect never ran — settle now
+        // so this button can't start a second payment.
+        await settleBookingPayment(booking, existing);
+        return { url: null, sessionId: existing.id, alreadyPaid: true };
+      }
+    } catch {
+      // Session expired or was revoked — fall through and mint a fresh one.
+    }
+  }
+
+  const bookingId = String(booking._id ?? id);
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    line_items: [
+      {
+        price_data: {
+          currency: "bdt",
+          product_data: {
+            name: `CaterPro — ${booking.eventType}`,
+            description: `Booking B-${bookingId.slice(-6).toUpperCase()} · ${booking.guestCount} guests`,
+          },
+          // Server-owned total (৳ → poisha), never client input.
+          unit_amount: Math.round(booking.totalAmount * 100),
+        },
+        quantity: 1,
+      },
+    ],
+    metadata: { bookingId },
+    client_reference_id: bookingId,
+    // Stripe bounces the browser to these pages after the hosted checkout:
+    // success carries the session id so the page can verify server-side;
+    // cancel/failure means no money was taken.
+    success_url: `${getEnv().WEB_ORIGIN}/payment/success?session_id={CHECKOUT_SESSION_ID}&booking_id=${bookingId}`,
+    cancel_url: `${getEnv().WEB_ORIGIN}/payment/failure?booking_id=${bookingId}`,
+  });
+
+  await bookingCollection.updateOne(
+    { _id: booking._id } as Filter<Booking>,
+    { $set: { stripeSessionId: session.id, updatedAt: new Date() } },
+  );
+
+  if (!session.url) {
+    throw new ApiError(500, "INTERNAL_ERROR", "Stripe did not return a payment page URL.");
+  }
+  return { url: session.url, sessionId: session.id, alreadyPaid: false };
+}
+
+/**
+ * Server-side verification of a Stripe Checkout redirect — the only path
+ * (besides the webhook) that may flip a booking to `paid`.
+ *
+ * The session is re-fetched from Stripe and must (a) belong to this booking
+ * and (b) report `payment_status: "paid"`. Settlement is atomic, so calling
+ * this twice returns the same single payment record.
+ */
+export async function verifyPayment(
+  id: string,
+  sessionId: string,
+  viewer: BookingViewer,
+): Promise<SettledPayment> {
+  const booking = await findBookingById(id);
+  if (!booking) {
+    throw new ApiError(404, "NOT_FOUND", "Booking not found.");
+  }
+  assertOwner(booking, viewer);
+
+  const stripe = getStripe();
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId);
+  } catch {
+    throw new ApiError(400, "VALIDATION_ERROR", "That Stripe payment session does not exist.");
+  }
+
+  if (session.metadata?.bookingId !== String(booking._id ?? id)) {
+    throw new ApiError(
+      400,
+      "VALIDATION_ERROR",
+      "That Stripe payment session does not belong to this booking.",
+    );
+  }
+  if (session.status !== "complete" || session.payment_status !== "paid") {
+    throw new ApiError(409, "CONFLICT", "Stripe has not confirmed this payment yet.");
+  }
+
+  const settled = await settleBookingPayment(booking, session);
+  return {
+    booking: toWireBooking(settled.booking),
+    payment: toWirePayment(settled.payment),
+  };
+}
+
+/**
+ * Settles a payment from a Stripe event/session — webhook + reconciliation
+ * entry point. Ignores sessions that are not paid or carry no booking id;
+ * the caller decides what HTTP status to return.
+ */
+export async function settleStripeSession(session: Stripe.Checkout.Session): Promise<void> {
+  if (session.status !== "complete" || session.payment_status !== "paid") return;
+  const bookingId = session.metadata?.bookingId;
+  if (!bookingId) return;
+  const booking = await findBookingById(bookingId);
+  if (!booking) return;
+  await settleBookingPayment(booking, session);
+}
+
+/**
+ * Records a verified payment exactly once. An atomic claim on the booking
+ * (`paymentStatus != "paid"`) decides the winner between concurrent callers
+ * (redirect verify vs. webhook vs. a second tab), then the single `payments`
+ * record is written; if that insert fails the claim is rolled back so the
+ * customer can retry instead of being stuck "paid" with no transaction.
+ */
+async function settleBookingPayment(
+  booking: Booking,
+  session: Stripe.Checkout.Session,
+): Promise<{ booking: Booking; payment: Payment & { _id: string } }> {
+  const bookingId = String(booking._id ?? "");
   const now = new Date();
   const paymentDoc: Payment = {
-    bookingId: String(booking._id ?? id),
+    bookingId,
     customerId: booking.customerId,
     managerId: booking.managerId,
-    transactionId: `TXN-${randomTransactionId()}`,
+    // The gateway's own transaction id — unique per payment.
+    transactionId:
+      typeof session.payment_intent === "string" && session.payment_intent
+        ? session.payment_intent
+        : session.id,
     amount: booking.totalAmount, // server-owned figure, not client input
     currency: "BDT",
-    paymentMethod: "simulated",
+    paymentMethod: "stripe",
     paymentStatus: "paid",
     paidAt: now,
     createdAt: now,
     updatedAt: now,
   };
 
-  const paymentResult = await paymentCollection.insertOne(paymentDoc);
-
-  const updated = await bookingCollection.findOneAndUpdate(
-    { _id: booking._id } as Filter<Booking>,
+  const claimed = await bookingCollection.findOneAndUpdate(
+    { _id: booking._id, paymentStatus: { $ne: "paid" } } as Filter<Booking>,
     { $set: { paymentStatus: "paid", updatedAt: now } },
     { returnDocument: "after" },
   );
-  if (!updated) {
-    throw new ApiError(500, "INTERNAL_ERROR", "Payment recorded but the booking update failed.");
+
+  if (!claimed) {
+    // Someone already settled it — return their record (or recover the rare
+    // "claimed but not yet inserted" crash window by writing it now).
+    const existing = await paymentCollection.findOne(
+      { bookingId },
+      { sort: { createdAt: -1 } },
+    );
+    const fresh = (await findBookingById(bookingId)) ?? booking;
+    if (existing) {
+      return { booking: fresh, payment: existing };
+    }
+    const recovered = await paymentCollection.insertOne(paymentDoc);
+    return {
+      booking: fresh,
+      payment: { ...paymentDoc, _id: String(recovered.insertedId) },
+    };
   }
 
-  return {
-    booking: toWireBooking(updated),
-    payment: toWirePayment({ ...paymentDoc, _id: String(paymentResult.insertedId) }),
-  };
+  try {
+    const inserted = await paymentCollection.insertOne(paymentDoc);
+    return {
+      booking: claimed,
+      payment: { ...paymentDoc, _id: String(inserted.insertedId) },
+    };
+  } catch (error) {
+    await bookingCollection.updateOne(
+      { _id: booking._id } as Filter<Booking>,
+      { $set: { paymentStatus: booking.paymentStatus, updatedAt: new Date() } },
+    );
+    throw error;
+  }
 }
 
-/** Mock transaction id: `TXN-XXXXXXXXXXXX` (12 hex chars, no dashes). */
-function randomTransactionId(): string {
-  const bytes = new Uint8Array(6);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"))
-    .join("")
-    .toUpperCase();
+/**
+ * Lazy settlement used by `getBookingDetail`: retrieves the booking's stored
+ * Stripe session and settles it when it is actually paid. Returns `null`
+ * while nothing is payable to settle (open/expired session, Stripe not
+ * reachable, gateway not configured) — the next view retries.
+ */
+async function settleFromStoredSession(
+  booking: Booking,
+): Promise<{ booking: Booking; payment: Payment & { _id: string } } | null> {
+  if (!booking.stripeSessionId) return null;
+  try {
+    const session = await getStripe().checkout.sessions.retrieve(booking.stripeSessionId);
+    if (session.status !== "complete" || session.payment_status !== "paid") return null;
+    return await settleBookingPayment(booking, session);
+  } catch {
+    return null;
+  }
 }

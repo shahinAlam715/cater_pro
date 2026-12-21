@@ -32,8 +32,8 @@ function toWire(doc: Payment): PaymentWire {
 /**
  * Payments visible to the caller — same scoping rule as bookings:
  * customers see their own, managers theirs, admins see everything.
- * (Ids are plain strings in the payment docs written by `payBooking`, so a
- * direct equality filter matches how `bookings` scopes `managerId`.)
+ * (Ids are plain strings in the payment docs, so a direct equality filter
+ * matches how `bookings` scopes `managerId`.)
  */
 const listFor = async (viewer: { userId: string; role: string }): Promise<PaymentWire[]> => {
   const filter =

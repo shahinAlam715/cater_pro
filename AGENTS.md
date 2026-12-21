@@ -67,6 +67,21 @@ tests** — no test title contains it (27 tests skip by default).
   suite now imports cleanly and skips without it (`describe.skipIf` in
   `tests/integration/api.test.ts` + a `mongoAvailable()` probe). Vitest injects
   all env itself (`vitest.config.ts`), so unit tests need no `.env`.
+- **`@types/react` is also declared at the repo root** (root
+  `package.json` devDeps, `^19`): `next` is hoisted to root `node_modules`,
+  and if React types exist only under `apps/web/node_modules`, next's own
+  `.d.ts` resolves `React` as `any` — hidden by `skipLibCheck`, so it surfaces
+  only as `TS7006 Parameter 'event' implicitly has an any type` on
+  `<Link onClick={…}>`. Keep the root devDependency in sync with `apps/web`.
+- **Never run `npm install` under a live `next dev`** — re-hoisting moves
+  packages (e.g. `next` from `apps/web/node_modules` → root) out from under
+  Turbopack. Symptoms: `Could not find the Next.js package (next/package.json)`
+  + `Failed to generate static paths for /packages/[id]` +
+  `WorkerExitError: static paths worker exited with code: 1` in
+  `apps/web/.next/dev/logs/next-development.log`, and **500 on dynamic routes
+  only** (static routes keep working from cache). Fix: stop `next dev`,
+  `rm -rf apps/web/.next/dev`, restart — then hard-reload the browser (stale
+  chunks also produce `module factory is not available` client errors).
 - **No CI** — lint/typecheck/test are local-only; run them yourself before
   claiming work is verified.
 
@@ -95,7 +110,10 @@ tests** — no test title contains it (27 tests skip by default).
   `createPackageSchema`; create returns `201`), `GET /users`
   (bare `{ data }`), `GET|POST /bookings`, `GET /bookings/:id`,
   `PATCH /bookings/:id/cancel`, `PATCH /bookings/:id/status`,
-  `POST /bookings/:id/pay`, `GET /payments` (**authenticated + role-scoped**
+  `POST /bookings/:id/pay` (opens Stripe Checkout → `{ data: { url,
+  sessionId, alreadyPaid } }`), `POST /bookings/:id/pay/verify` (owner +
+  admin; re-fetches the session from Stripe before settling),
+  `GET /payments` (**authenticated + role-scoped**
   since the payments rewrite: customer → own, manager → own, admin → all;
   it used to be public — never remove `protectedHandler` from it),
   `GET|POST /categories`, `PATCH|DELETE /categories/:id` (new
@@ -118,9 +136,26 @@ tests** — no test title contains it (27 tests skip by default).
   from the package doc, `totalAmount = pricePerPerson × guestCount` is computed
   server-side (`createBookingSchema` has **no amount fields**, so client input
   can't affect it), guests must be ≥ `minimumGuests`, cancel only while
-  `pending`, pay only when `bookingStatus === "completed"` (writes a
-  `payments` record with a mock `TXN-…` id, `paymentMethod: "simulated"`, and
-  flips `paymentStatus` to `paid`).
+  `pending`, checkout only when `bookingStatus === "completed"` and unpaid.
+  **Stripe Checkout (hosted redirect) owns the money path** (Pay After
+  Service Completion): `POST /:id/pay` creates — or reuses, one open session
+  per booking so retries/tabs can't double-charge — a `bdt` session priced
+  at `totalAmount × 100` with `metadata.bookingId`; the session id lives on
+  `bookings.stripeSessionId` and is **never serialized to clients** (stripped
+  in `toWireBooking`). Payment settles only after server-side verification:
+  `POST /:id/pay/verify` re-fetches the session from Stripe (must be
+  `complete` + `paid` + metadata match), while the optional webhook
+  (`POST /api/webhooks/stripe` — raw body mounted BEFORE `express.json()` in
+  `app.ts`, only present when `STRIPE_WEBHOOK_SECRET` is set) and a lazy
+  reconciliation inside `getBookingDetail` cover missed redirects. All three
+  funnel into `settleBookingPayment`, whose atomic claim
+  (`paymentStatus: {$ne: "paid"}` → insert `payments` record → rollback if
+  the insert fails) guarantees **exactly one** payment per booking
+  (`paymentMethod: "stripe"`, `transactionId` = Stripe `payment_intent` id,
+  else the session id). `lib/stripe.ts` builds the client lazily and
+  `config/env.ts` **backfills `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`
+  from `apps/web/.env`** (skipped under the test env), so the key pair lives
+  in one place; with no key `/pay` fails `503 SERVICE_UNAVAILABLE`.
 - Response shapes **differ per module**: `services` returns
   `{ data, total, page, limit, totalPages }`; `users`, `bookings`, `payments`,
   `categories` return bare `{ data }` (bookings create returns `201`, services
@@ -172,12 +207,15 @@ tests** — no test title contains it (27 tests skip by default).
 
 - Public pages: `/` (landing), `/packages` (grid + search/category/price/sort/
   pagination, `limit=8`), `/packages/[id]` (detail + menu + manager card),
-  `/packages/[id]/book` (booking form from `Booking Details.pdf`). Booking
+  `/packages/[id]/book` (booking form from `Booking Details.pdf`), plus the
+  Stripe Checkout result pages `/payment/success` (runs the server-side
+  verify) and `/payment/failure` (cancel landing). Booking
   details page: `/dashboard/customer/bookings/[id]` (details + progress
   tracker + cancel/pay); dashboard home: `/dashboard`. All data is fetched **client-side** via `api.get()` from
   `lib/api.ts` — there are no server-side data fetches yet. Pages that export
   their own `metadata` get a specific `<title>` (`/packages`,
-  `/packages/[id]/book`, `/dashboard/customer/bookings/[id]`); `/packages/[id]`
+  `/packages/[id]/book`, `/dashboard/customer/bookings/[id]`,
+  `/payment/success`, `/payment/failure`); `/packages/[id]`
   falls back to the root metadata. Cards are
   shared: `components/packages/package-card.tsx` (`PackageCard` +
   `PackageCardSkeleton`).
@@ -210,9 +248,13 @@ tests** — no test title contains it (27 tests skip by default).
     (KPIs, `#explore` Explore Packages grid reusing `PackageCard` — first 6
     plus a "View all" link, `#mybookings` table per `Customer My Bookings.pdf`
     with **ID/Package/Date/Guests/Total/Payment/Status/Action — View +
-    Cancel (pending) + Pay Now (completed & unpaid)**, and the bookings list
-    **polls every 5 s** (silent, skipped while the tab is hidden) so a
-    manager's status change shows up without a refresh); manager → bookings +
+    Cancel (pending) + Pay Now (completed & unpaid)** — Pay Now POSTs
+    `/pay` and navigates the full page to the returned Stripe URL — and the
+    bookings list **polls every 5 s** (silent, skipped while the tab is
+    hidden) so a manager's status change shows up without a refresh; the
+    Overview also renders a **Payment History** table from
+    `GET /api/v1/payments` (Transaction/Booking/Amount/Method/Status/Paid
+    at); manager → bookings +
     `services?limit=100` filtered client-side by `managerId` +
     `payments` filtered by `managerId` (Accept/Reject calls
     `PATCH /bookings/:id/status`); admin → bookings + `users` + services +
@@ -301,13 +343,26 @@ tests** — no test title contains it (27 tests skip by default).
   manager status changes and the Pay button appear live), renders
   `BookingProgress` +
   `BookingStatusBadge` from `components/bookings/booking-status.tsx`, cancels
-  via `PATCH …/cancel` with an inline confirm, pays via `POST …/pay`). The
+  via `PATCH …/cancel` with an inline confirm. **Pay** (`POST …/pay`)
+  returns `{ data: { url, sessionId, alreadyPaid } }` and the browser does a
+  full-page navigation to Stripe's hosted checkout. Stripe then redirects to
+  the dedicated result pages wired into `success_url`/`cancel_url`:
+  **`/payment/success?session_id=…&booking_id=…`**
+  (`app/payment/success/page.tsx` + `components/payments/payment-success.tsx`)
+  runs `POST …/pay/verify` (idempotent) and renders the outcome with a
+  **View My Bookings** button (`/dashboard#mybookings`) plus a booking-
+  details link; **`/payment/failure?booking_id=…`**
+  (`app/payment/failure/page.tsx`, static — no charge was made) carries the
+  same View My Bookings button. The booking details page still parses the
+  legacy `?payment=success&session_id=…` / `?payment=cancelled` query
+  (**from `window.location.search`**, not `useSearchParams` — avoids the
+  Suspense boundary) for sessions opened before those pages existed. The
   dashboard layout already redirects signed-out visitors to
   `/login?next=…`.
 - **Design PDFs**: the specs for the customer **and manager** dashboards
   (`Customer *.pdf` ×4, `Manager *.pdf` ×6) were **deleted in commit
-  `61952a6`** ("setup admin dashboard", committed — the working tree is clean,
-  so `git checkout -- …` will NOT restore them). Recover the originals with
+  `61952a6`** ("setup admin dashboard" — the deletion is committed, so
+  `git checkout -- …` will NOT restore them). Recover the originals with
   `git checkout 61952a6^ -- "apps/web/public/Customer*.pdf" "apps/web/public/Manager*.pdf"`.
   Still on disk in `apps/web/public/`: `Admin *.pdf` (7, incl. Dashboard),
   `Home.pdf`, `Booking Details.pdf`, `All Packages.pdf`, `Package Details.pdf`.

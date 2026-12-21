@@ -11,7 +11,8 @@ import bookingsControler from "./bookings.controler.js";
  *   GET    /:id              full detail               (owner, owning manager, admin)
  *   PATCH  /:id/cancel       cancel while pending      (owner, admin)
  *   PATCH  /:id/status       advance event progress    (owning manager, admin)
- *   POST   /:id/pay          pay after Completed       (owner, admin)
+ *   POST   /:id/pay          open Stripe Checkout      (owner — completed & unpaid only)
+ *   POST   /:id/pay/verify   verify the redirect       (owner — server re-checks Stripe)
  */
 export const bookingRouter = Router();
 
@@ -32,3 +33,8 @@ bookingRouter.patch(
 );
 
 bookingRouter.post("/:id/pay", ...protectedHandler(bookingsControler.pay, "customer", "admin"));
+
+bookingRouter.post(
+  "/:id/pay/verify",
+  ...protectedHandler(bookingsControler.verifyPay, "customer", "admin"),
+);

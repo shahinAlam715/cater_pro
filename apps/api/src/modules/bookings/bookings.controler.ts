@@ -2,6 +2,7 @@ import {
   bookingIdParamSchema,
   createBookingSchema,
   updateBookingStatusSchema,
+  verifyPaymentSchema,
 } from "@caterpro/shared";
 import type { Response } from "express";
 
@@ -58,11 +59,19 @@ const setStatus = async (req: AuthedRequest, res: Response): Promise<void> => {
   res.json({ data: booking });
 };
 
-/** POST /api/v1/bookings/:id/pay — full payment after completion. */
+/** POST /api/v1/bookings/:id/pay — open Stripe Checkout for the full amount. */
 const pay = async (req: AuthedRequest, res: Response): Promise<void> => {
   const { id } = bookingIdParamSchema.parse(req.params);
-  const result = await bookingService.payBooking(id, viewerOf(req));
-  res.status(201).json({ data: result });
+  const result = await bookingService.createCheckoutSession(id, viewerOf(req));
+  res.json({ data: result });
+};
+
+/** POST /api/v1/bookings/:id/pay/verify — server-side Stripe verification. */
+const verifyPay = async (req: AuthedRequest, res: Response): Promise<void> => {
+  const { id } = bookingIdParamSchema.parse(req.params);
+  const { sessionId } = verifyPaymentSchema.parse(req.body ?? {});
+  const result = await bookingService.verifyPayment(id, sessionId, viewerOf(req));
+  res.json({ data: result });
 };
 
 export default {
@@ -72,4 +81,5 @@ export default {
   cancelBooking,
   setStatus,
   pay,
+  verifyPay,
 };

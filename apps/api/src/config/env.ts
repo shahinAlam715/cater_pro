@@ -1,7 +1,8 @@
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { config as loadDotenv } from "dotenv";
+import { config as loadDotenv, parse as parseDotenv } from "dotenv";
 import { z } from "zod";
 
 /**
@@ -21,6 +22,23 @@ import { z } from "zod";
 const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 loadDotenv({ path: path.join(apiRoot, ".env"), quiet: true });
 
+// Stripe secrets live in apps/web/.env (the web app reads the publishable key
+// from there). Backfill the API-side keys from the same file so one key pair
+// drives both apps — apps/api/.env can still override them. Skipped under the
+// test env so the test suite never sees a real gateway key.
+if (process.env.NODE_ENV !== "test") {
+  const webEnvPath = path.join(apiRoot, "../web/.env");
+  if (existsSync(webEnvPath)) {
+    const webEnv = parseDotenv(readFileSync(webEnvPath, "utf8"));
+    if (!process.env.STRIPE_SECRET_KEY && webEnv.STRIPE_SECRET_KEY) {
+      process.env.STRIPE_SECRET_KEY = webEnv.STRIPE_SECRET_KEY;
+    }
+    if (!process.env.STRIPE_WEBHOOK_SECRET && webEnv.STRIPE_WEBHOOK_SECRET) {
+      process.env.STRIPE_WEBHOOK_SECRET = webEnv.STRIPE_WEBHOOK_SECRET;
+    }
+  }
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -31,6 +49,10 @@ const envSchema = z.object({
   WEB_ORIGIN: z.url("WEB_ORIGIN must be a valid URL (e.g. http://localhost:3000)."),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters long."),
   JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
+  /** Stripe secret key — optional so the app boots without a gateway; `/pay` then returns 503. */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  /** Webhook signing secret — when set, `POST /api/webhooks/stripe` is mounted (raw body). */
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -59,4 +81,20 @@ export function getEnv(): Env {
 /** Test helper: clears the memoized environment. */
 export function resetEnvCache(): void {
   cached = null;
+}
+
+
+// Ai studio data
+
+const getEnvValue = (key : string)=>{
+      const value = process.env[key]
+      return value
+}
+
+export const getGeminiKey = ()=>{
+  const values = {
+    gemini_api_key: getEnvValue(`GEMINI_API_KEY`),
+    gemini_ai_model: getEnvValue(`GEMINI_AI_MODEL`)
+  }
+  return values
 }

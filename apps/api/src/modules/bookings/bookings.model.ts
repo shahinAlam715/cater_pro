@@ -33,6 +33,9 @@ export interface Booking {
   bookingStatus: BookingStatus;
   paymentStatus: PaymentStatus;
 
+  /** Open Stripe Checkout session for this booking (never sent to clients). */
+  stripeSessionId?: string;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

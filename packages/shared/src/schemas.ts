@@ -319,6 +319,17 @@ export const updateBookingStatusSchema = z.object({
 
 export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;
 
+/**
+ * Body of `POST /api/v1/bookings/:id/pay/verify` — the Stripe Checkout
+ * `session_id` carried back on the success redirect. The server re-fetches
+ * the session from Stripe; nothing in this body is trusted for the amount.
+ */
+export const verifyPaymentSchema = z.object({
+  sessionId: z.string().trim().min(1, "Stripe session id is required.").max(256),
+});
+
+export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
