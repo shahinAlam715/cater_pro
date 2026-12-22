@@ -213,6 +213,17 @@ MongoDB is unreachable).
   `config/env.ts` **backfills `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`
   from `apps/web/.env`** (skipped under the test env), so the key pair lives
   in one place; with no key `/pay` fails `503 SERVICE_UNAVAILABLE`.
+- **Vercel (serverless) entry**: the Express app also runs on Vercel as a
+  function — `src/vercel.ts` validates env → `connectDb()` → `createApp()`,
+  all memoized at module scope per warm lambda, and answers a pre-app failure
+  with the real message instead of `500 FUNCTION_INVOCATION_FAILED`. Two thin
+  catch-all entries re-export its default: `apps/api/api/[...path].ts` (Root
+  Directory = `apps/api`) and `api/[...path].ts` (Root Directory = repo root);
+  each maps `/api/*` onto the app, and a `vercel.json` in both places pins
+  `buildCommand: "npm run build"` so `@caterpro/shared`'s `dist` exists at
+  deploy time. Runtime gets its config from Vercel env vars (`MONGODB_USER`,
+  `MONGODB_PASS`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `WEB_ORIGIN`, …),
+  not from `apps/api/.env`.
 - Response shapes **differ per module**: `services` returns
   `{ data, total, page, limit, totalPages }`; `users`, `bookings`, `payments`,
   `categories` return bare `{ data }` (bookings create returns `201`, services
