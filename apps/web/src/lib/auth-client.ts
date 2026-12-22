@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react";
-import { inferAdditionalFields } from "better-auth/client/plugins";
+import { inferAdditionalFields, jwtClient } from "better-auth/client/plugins";
 
 import { API_URL } from "./api";
 
@@ -8,7 +8,8 @@ import { API_URL } from "./api";
  *
  * Talks directly to the Express API (`/api/auth/*`). Cookies are sent with
  * every request; API routes additionally accept a Bearer JWT obtained from
- * POST /api/token.
+ * POST /api/token (or `authClient.token()` — the `jwtClient` plugin below
+ * exposes the JWT plugin's `/token` and `/jwks` endpoints on the client).
  *
  * `inferAdditionalFields` teaches the client about the server's additional
  * fields (`phone`, plus the manager business profile) so
@@ -31,5 +32,9 @@ export const authClient = createAuthClient({
         businessImage: { type: "string", required: false, returned: true, input: true },
       },
     }),
+    // Better Auth JWT plugin client — `authClient.token()` returns the same
+    // JWT that POST /api/token mints, and `authClient.jwks()` exposes the
+    // public keys used to verify it.
+    jwtClient(),
   ],
 });

@@ -11,8 +11,9 @@ import { findUserById, type UserRecord } from "../lib/users.js";
  * Authentication middleware.
  *
  * Accepts either credential:
- *  1. `Authorization: Bearer <JWT>` — verified cryptographically, then the
- *     user record is loaded so the role always comes from the database.
+ *  1. `Authorization: Bearer <JWT>` — verified against Better Auth's JWT
+ *     plugin (signature via the `jwks` public keys + issuer/audience), then
+ *     the user record is loaded so the role always comes from the database.
  *  2. Better Auth session cookie — resolved through Better Auth, then the
  *     user record is loaded the same way.
  *

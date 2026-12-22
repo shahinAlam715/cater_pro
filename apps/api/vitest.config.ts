@@ -18,7 +18,6 @@ export default defineConfig({
       BETTER_AUTH_SECRET: "test-better-auth-secret-at-least-32-chars-long",
       BETTER_AUTH_URL: "http://localhost:4001",
       WEB_ORIGIN: "http://localhost:3000",
-      JWT_SECRET: "test-jwt-secret-at-least-32-characters-long!!",
       JWT_TTL_SECONDS: "900",
     },
   },

@@ -50,7 +50,10 @@ tests** — no test title contains it (27 tests skip by default).
 - **`config/env.ts` is live again** (restored from git history) and loads
   `.env` itself; `config/db.ts` also loads it (dotenv is idempotent, either can
   run first). The schema requires `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`,
-  `WEB_ORIGIN`, `JWT_SECRET` (≥32 chars) — all present in `apps/api/.env`.
+  `WEB_ORIGIN` — all present in `apps/api/.env`. `JWT_SECRET` was **removed**
+  when tokens moved to the Better Auth `jwt()` plugin (asymmetric JWKS signing);
+  only `JWT_TTL_SECONDS` remains, and `.env` may still carry a stale
+  `JWT_SECRET` line that is now ignored.
   **`MONGODB_URI` was deliberately dropped from the schema**: Atlas creds are
   `MONGODB_USER` / `MONGODB_PASS` read by `config/db.ts` (`authSource=admin`,
   creds `encodeURIComponent`-ed on purpose). `.env.example`/README still mention
@@ -100,15 +103,34 @@ tests** — no test title contains it (27 tests skip by default).
   `users` collection** (`lib/users.ts` reads it too). `role` is an
   `additionalFields` entry with `input: false` + default `customer`, so sign-up
   bodies can never supply a role. `POST /api/token` exchanges a session cookie
-  (or existing bearer) for a short-lived JWT; `GET /api/users/me` returns the
+  (or still-valid bearer) for a short-lived JWT; `GET /api/users/me` returns the
   `UserProfile`. `lib/db.ts` owns the connection (see Gotchas).
+- **JWT access tokens run through Better Auth's `jwt()` plugin**
+  (`better-auth.com/docs/plugins/jwt` — config in `lib/auth.ts`, helpers in
+  `lib/jwt.ts`). **There is no `JWT_SECRET`**: the plugin keeps an asymmetric
+  Ed25519 key pair in the `jwks` collection and publishes it at
+  `GET /api/auth/jwks`, so `signAccessToken` → `auth.api.signJWT` and
+  `verifyAccessToken` → `auth.api.verifyJWT` (key picked by the token's `kid`,
+  plus iss/aud). `jwt({ jwt: { definePayload } })` stamps `sub`/`email`/`name`/
+  `role`/`typ:"access"`, and `verifyAccessToken` rejects any token whose `typ`
+  isn't `"access"` — hand-crafted and other-flow JWTs are refused even when the
+  signature is real. `POST /api/token` (session → bearer, bearer → re-sign)
+  answers `401 TOKEN_EXPIRED` for a correctly-signed-but-stale token;
+  `middleware/authenticate.ts` accepts **either** a Bearer (JWKS-verified) or
+  the session cookie and **always re-loads `role` from the DB** — a stale or
+  demoted user's old token loses access on the very next request. The web
+  client holds the token in memory (`lib/api.ts`) and re-mints it on 401;
+  `jwtClient()` in `auth-client.ts` exposes the plugin's `/token` + `/jwks`.
 - Live `/api/v1` endpoints: `GET /services` (paginated envelope, validated
   query), `GET /services/:id` (`{ data: { package, manager } }`),
   `POST /services` + `PATCH /services/:id` + `DELETE /services/:id`
   (manager/admin package CRUD — ownership checked in the service layer,
   `managerId`/`status`/timestamps are server-owned and absent from
   `createPackageSchema`; create returns `201`), `GET /users`
-  (bare `{ data }`), `GET|POST /bookings`, `GET /bookings/:id`,
+  (bare `{ data }`, **admin-only** since the JWT audit — it returns the whole
+  account list for the admin dashboards' Managers/Customers tables; customers
+  and managers read themselves via `/api/users/me`), `GET|POST /bookings`,
+  `GET /bookings/:id`,
   `PATCH /bookings/:id/cancel`, `PATCH /bookings/:id/status`,
   `POST /bookings/:id/pay` (opens Stripe Checkout → `{ data: { url,
   sessionId, alreadyPaid } }`), `POST /bookings/:id/pay/verify` (owner +

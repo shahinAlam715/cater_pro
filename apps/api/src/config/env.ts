@@ -47,7 +47,8 @@ const envSchema = z.object({
     .min(32, "BETTER_AUTH_SECRET must be at least 32 characters long."),
   BETTER_AUTH_URL: z.url("BETTER_AUTH_URL must be a valid URL (e.g. http://localhost:4000)."),
   WEB_ORIGIN: z.url("WEB_ORIGIN must be a valid URL (e.g. http://localhost:3000)."),
-  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters long."),
+  // Access-token lifetime only. Signing is asymmetric (Better Auth JWT plugin
+  // Ed25519 key pair in the `jwks` collection) — there is no shared JWT_SECRET.
   JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
   /** Stripe secret key — optional so the app boots without a gateway; `/pay` then returns 503. */
   STRIPE_SECRET_KEY: z.string().optional(),

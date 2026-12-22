@@ -1,6 +1,7 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { DEFAULT_ROLE, ROLES } from "@caterpro/shared";
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
 
 import { getEnv } from "../config/env.js";
 import { getDb } from "./db.js";
@@ -13,6 +14,15 @@ import { getDb } from "./db.js";
  *    never supply `admin`/`manager`. Combined with `defaultValue: "customer"`,
  *    every new account is forced to the Customer role.
  *  - Changing roles happens only through the admin-only REST endpoint.
+ *
+ * JWT model (better-auth.com/docs/plugins/jwt):
+ *  - the `jwt()` plugin owns every access token: it keeps an asymmetric
+ *    Ed25519 key pair in the `jwks` collection, exposes `GET /api/auth/jwks`,
+ *    and signs/verifies tokens through `GET /api/auth/token`,
+ *    `auth.api.signJWT` and `auth.api.verifyJWT` (see `lib/jwt.ts`).
+ *  - because verification is asymmetric, nothing secret is ever shared with
+ *    API clients — a token can be validated from its `kid` alone, and the
+ *    issuer/audience claims pin it to this deployment.
  */
 
 export type AppAuth = ReturnType<typeof createAuthInstance>;
@@ -96,6 +106,29 @@ function createAuthInstance() {
     advanced: {
       useSecureCookies: env.NODE_ENV === "production",
     },
+    plugins: [
+      // Access tokens for the REST API (see the file header).
+      jwt({
+        jwt: {
+          issuer: env.BETTER_AUTH_URL,
+          audience: env.BETTER_AUTH_URL,
+          // NOTE: a *number* here would be an absolute unix timestamp — the
+          // TTL must be a time span string, so "900s" = JWT_TTL_SECONDS.
+          expirationTime: `${env.JWT_TTL_SECONDS}s`,
+          // Claims carried by every token the plugin mints (session cookie
+          // exchange and `set-auth-jwt` alike). `role` is advisory only:
+          // `middleware/authenticate.ts` re-reads it from the database on
+          // every request, so a stale claim can never escalate privileges.
+          definePayload: ({ user }) => ({
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            typ: "access",
+          }),
+        },
+      }),
+    ],
   });
 }
 

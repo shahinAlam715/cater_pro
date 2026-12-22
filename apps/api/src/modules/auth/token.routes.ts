@@ -4,45 +4,76 @@ import { Router } from "express";
 
 import { getAuth } from "../../lib/auth.js";
 import { ApiError, asyncHandler } from "../../lib/http.js";
-import { signAccessToken, verifyAccessToken } from "../../lib/jwt.js";
-import { findUserById, type UserRecord } from "../../lib/users.js";
+import { signAccessToken, toTokenResponse, verifyAccessToken } from "../../lib/jwt.js";
+import { findUserById } from "../../lib/users.js";
 
 /**
- * POST /api/token — exchange a credential for a short-lived JWT.
+ * POST /api/token — exchange a credential for a Better Auth JWT.
  *
  * Accepted credentials (in order):
- *  1. An existing (possibly expired) `Authorization: Bearer …` header —
- *     a still-valid token also works, making this endpoint a silent refresher.
- *  2. A Better Auth session cookie from the browser app.
+ *  1. A Better Auth session cookie from the browser app — the JWT plugin
+ *     signs the token server-side (`auth.api.getToken`), exactly like the
+ *     documented `GET /api/auth/token` endpoint.
+ *  2. An existing `Authorization: Bearer …` header — a still-valid token is
+ *     re-signed with a fresh expiry (silent renewal), an expired one can only
+ *     be renewed together with a session cookie.
  *
  * Returns `{ token, expiresIn }` where expiresIn is in seconds.
+ *
+ * The token is verified on every protected request by
+ * `middleware/authenticate.ts` against the plugin's JWKS.
  */
 export const tokenRouter = Router();
+
+/** True when Better Auth is only reporting "there is no session here". */
+function isNoSessionError(error: unknown): boolean {
+  const err = error as { status?: unknown; statusCode?: unknown };
+  const statusCode = typeof err.statusCode === "number" ? err.statusCode : undefined;
+  if (statusCode === 401 || statusCode === 403) return true;
+  return err.status === "UNAUTHORIZED" || err.status === "FORBIDDEN";
+}
 
 tokenRouter.post(
   "/",
   asyncHandler(async (req, res) => {
-    let user: UserRecord | null = null;
+    const auth = getAuth();
+    let tokenResponse: TokenResponse | null = null;
+    let bearerExpired = false;
 
-    const header = req.headers.authorization;
-    if (header?.startsWith("Bearer ")) {
-      const token = header.slice(7).trim();
-      const result = await verifyAccessToken(token);
-      if (result.valid) {
-        user = await findUserById(result.payload.sub);
+    // 1. Session cookie (browser bootstrap / refresh flow).
+    try {
+      const issued = await auth.api.getToken({ headers: fromNodeHeaders(req.headers) });
+      if (issued?.token) {
+        tokenResponse = toTokenResponse(issued.token);
+      }
+    } catch (error) {
+      if (!isNoSessionError(error)) throw error;
+    }
+
+    // 2. Bearer renewal — no session cookie involved.
+    if (!tokenResponse) {
+      const header = req.headers.authorization;
+      if (header?.startsWith("Bearer ")) {
+        const result = await verifyAccessToken(header.slice(7).trim());
+        if (result.valid) {
+          const user = await findUserById(result.payload.sub);
+          if (user) {
+            tokenResponse = await signAccessToken(user);
+          }
+        } else {
+          bearerExpired = result.reason === "expired";
+        }
       }
     }
 
-    if (!user) {
-      const session = await getAuth().api.getSession({
-        headers: fromNodeHeaders(req.headers),
-      });
-      if (session?.user) {
-        user = await findUserById(session.user.id);
+    if (!tokenResponse) {
+      if (bearerExpired) {
+        throw new ApiError(
+          401,
+          "TOKEN_EXPIRED",
+          "Your access token has expired. Sign in again (or send a session cookie) to obtain a new one.",
+        );
       }
-    }
-
-    if (!user) {
       throw new ApiError(
         401,
         "UNAUTHENTICATED",
@@ -50,10 +81,6 @@ tokenRouter.post(
       );
     }
 
-    const tokenResponse: TokenResponse = await signAccessToken({
-      id: user.id,
-      role: user.role,
-    });
     res.json(tokenResponse);
   }),
 );
