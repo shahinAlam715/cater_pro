@@ -186,10 +186,20 @@ describe.skipIf(!dbReady)("API integration", () => {
     expect(badRole.status).toBe(400);
     expect(badRole.body.error.code).toBe("VALIDATION_ERROR");
 
-    const missing = await adminAgent
+    // The id param only enforces presence/length (ids travel as plain strings
+    // — legacy docs store string `_id`s), so an unrecognised id is answered
+    // with 404 rather than a validation error; an oversized one is a 400.
+    const unknownId = await adminAgent
       .patch("/api/admin/users/not-an-object-id/role")
       .send({ role: "customer" });
-    expect(missing.status).toBe(400);
+    expect(unknownId.status).toBe(404);
+    expect(unknownId.body.error.code).toBe("NOT_FOUND");
+
+    const tooLong = await adminAgent
+      .patch(`/api/admin/users/${"x".repeat(65)}/role`)
+      .send({ role: "customer" });
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("returns 404 when promoting an unknown user", async () => {
@@ -218,5 +228,166 @@ describe.skipIf(!dbReady)("API integration", () => {
     const res = await request(app).get("/api/definitely-not-a-route");
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe("NOT_FOUND");
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* Better Auth JWT plugin + resource isolation                        */
+  /* ------------------------------------------------------------------ */
+
+  it("publishes a JWKS so tokens verify without a shared secret", async () => {
+    const res = await request(app).get("/api/auth/jwks");
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.keys)).toBe(true);
+    expect(res.body.keys.length).toBeGreaterThan(0);
+    expect(res.body.keys[0]).toMatchObject({ kty: "OKP" });
+    expect(typeof res.body.keys[0].kid).toBe("string");
+  });
+
+  it("mints a Better Auth JWT from the session cookie (GET /api/auth/token)", async () => {
+    const res = await customerAgent.get("/api/auth/token");
+    expect(res.status).toBe(200);
+    expect(typeof res.body.token).toBe("string");
+
+    // The plugin's own token is a valid credential on the protected API.
+    const me = await request(app)
+      .get("/api/users/me")
+      .set("Authorization", `Bearer ${res.body.token}`);
+    expect(me.status).toBe(200);
+    expect(me.body.email).toBe(customerEmail);
+  });
+
+  it("refuses to renew a corrupted bearer token", async () => {
+    const tokenRes = await customerAgent.post("/api/token");
+    expect(tokenRes.status).toBe(200);
+
+    const corrupted = await request(app)
+      .post("/api/token")
+      .set("Authorization", `Bearer ${tokenRes.body.token}x`);
+    expect(corrupted.status).toBe(401);
+    expect(corrupted.body.error.code).toBe("UNAUTHENTICATED");
+  });
+
+  it("keeps the whole account list behind the admin role", async () => {
+    const anonymous = await request(app).get("/api/v1/users");
+    expect(anonymous.status).toBe(401);
+
+    // `customerAgent` holds a manager session at this point in the suite.
+    const asManager = await customerAgent.get("/api/v1/users");
+    expect(asManager.status).toBe(403);
+    expect(asManager.body.error.code).toBe("FORBIDDEN");
+
+    const asAdmin = await adminAgent.get("/api/v1/users");
+    expect(asAdmin.status).toBe(200);
+    expect(Array.isArray(asAdmin.body.data)).toBe(true);
+  });
+
+  it("isolates a booking from other customers and non-owning managers", async () => {
+    const ownerEmail = `it-owner-${suffix}@caterpro.dev`;
+    const strangerEmail = `it-stranger-${suffix}@caterpro.dev`;
+    const ownerAgent = request.agent(app);
+    const strangerAgent = request.agent(app);
+
+    for (const email of [ownerEmail, strangerEmail]) {
+      const signUp = await request(app)
+        .post("/api/auth/sign-up/email")
+        .send({ name: "IT Booker", email, password });
+      expect(signUp.status).toBe(200);
+    }
+    await ownerAgent.post("/api/auth/sign-in/email").send({ email: ownerEmail, password });
+    await strangerAgent.post("/api/auth/sign-in/email").send({ email: strangerEmail, password });
+
+    // The admin owns the package, so the booking's managerId is the admin's.
+    const pkgRes = await adminAgent.post("/api/v1/services").send({
+      name: `Integration Package ${suffix}`,
+      description: "Package created by the API integration test suite.",
+      category: "Wedding Catering",
+      image: "",
+      pricePerPerson: 1_000,
+      minimumGuests: 10,
+      menuItems: [],
+    });
+    expect(pkgRes.status).toBe(201);
+    const packageId = pkgRes.body.data._id as string;
+
+    const eventDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+
+    // Price fields are server-owned — a tampered amount in the payload is
+    // ignored (createBookingSchema has no amount fields at all).
+    const bookingRes = await ownerAgent.post("/api/v1/bookings").send({
+      packageId,
+      eventType: "Wedding",
+      eventDate,
+      eventLocation: "Gulshan, Dhaka",
+      guestCount: 20,
+      pricePerPerson: 1,
+      totalAmount: 1,
+    });
+    expect(bookingRes.status).toBe(201);
+    const booking = bookingRes.body.data;
+    expect(booking.pricePerPerson).toBe(1_000);
+    expect(booking.totalAmount).toBe(20_000);
+    expect(booking.bookingStatus).toBe("pending");
+    const bookingId = booking._id as string;
+
+    // The owner can read it…
+    const ownerView = await ownerAgent.get(`/api/v1/bookings/${bookingId}`);
+    expect(ownerView.status).toBe(200);
+
+    // …a different customer cannot (403, not a probeable 404)…
+    const strangerView = await strangerAgent.get(`/api/v1/bookings/${bookingId}`);
+    expect(strangerView.status).toBe(403);
+    expect(strangerView.body.error.code).toBe("FORBIDDEN");
+
+    // …nor cancel somebody else's booking…
+    const strangerCancel = await strangerAgent.patch(`/api/v1/bookings/${bookingId}/cancel`);
+    expect(strangerCancel.status).toBe(403);
+
+    // …and a manager who does not own the booking cannot advance its status.
+    const foreignManager = await customerAgent
+      .patch(`/api/v1/bookings/${bookingId}/status`)
+      .send({ status: "confirmed" });
+    expect(foreignManager.status).toBe(403);
+    expect(foreignManager.body.error.message).toMatch(/do not manage/i);
+
+    // Anonymous callers never reach the handler at all.
+    const anonymous = await request(app).get(`/api/v1/bookings/${bookingId}`);
+    expect(anonymous.status).toBe(401);
+
+    // The admin keeps the oversight view.
+    const adminView = await adminAgent.get(`/api/v1/bookings/${bookingId}`);
+    expect(adminView.status).toBe(200);
+    expect(adminView.body.data.booking._id).toBe(bookingId);
+  });
+
+  it("reloads the role per request, so a demoted user's own token loses access", async () => {
+    // `customerEmail` was promoted to manager earlier in this suite — mint a
+    // bearer for it while it still holds that role.
+    const tokenRes = await customerAgent.post("/api/token");
+    expect(tokenRes.status).toBe(200);
+    const bearer = `Bearer ${tokenRes.body.token}`;
+
+    const before = await request(app).get("/api/rbac/manager").set("Authorization", bearer);
+    expect(before.status).toBe(200);
+
+    // The admin demotes the account; no token is revoked server-side, so the
+    // bearer itself is still a perfectly valid signature.
+    const demote = await adminAgent
+      .patch(`/api/admin/users/${customerId}/role`)
+      .send({ role: "customer" });
+    expect(demote.status).toBe(200);
+
+    const after = await request(app).get("/api/rbac/manager").set("Authorization", bearer);
+    expect(after.status).toBe(403);
+    expect(after.body.error.code).toBe("FORBIDDEN");
+
+    // Still authenticated — only the role changed.
+    const stillSignedIn = await request(app).get("/api/rbac/customer").set("Authorization", bearer);
+    expect(stillSignedIn.status).toBe(200);
+
+    // Put the role back so the rest of the suite keeps seeing a manager.
+    const restore = await adminAgent
+      .patch(`/api/admin/users/${customerId}/role`)
+      .send({ role: "manager" });
+    expect(restore.status).toBe(200);
   });
 });

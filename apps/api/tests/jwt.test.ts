@@ -1,8 +1,9 @@
 import { SignJWT, generateKeyPair } from "jose";
 import { MongoClient } from "mongodb";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getAuth } from "../src/lib/auth.js";
+import { closeDb, connectDb } from "../src/lib/db.js";
 import { signAccessToken, toTokenResponse, verifyAccessToken } from "../src/lib/jwt.js";
 
 /**
@@ -57,6 +58,16 @@ describe("access tokens (Better Auth JWT plugin)", () => {
 });
 
 describe.skipIf(!dbReady)("signed access tokens", () => {
+  // Better Auth builds its adapter (and therefore its JWKS store) from the
+  // live connection, so the DB must be up before `getAuth()` is first called.
+  beforeAll(async () => {
+    await connectDb();
+  });
+
+  afterAll(async () => {
+    await closeDb();
+  });
+
   it("round-trips a valid token issued for the user", async () => {
     const { token, expiresIn } = await signAccessToken(user);
     expect(expiresIn).toBeGreaterThan(0);

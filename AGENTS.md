@@ -18,13 +18,15 @@ implementation.
 | `npm run lint` | ✅ passes |
 | `npm run typecheck` (api+shared) / `--workspace @caterpro/web` | ✅ 0 errors |
 | `npm run build` | ✅ shared → api → web |
-| `npm test` | ✅ 14 pass, 13 skipped (integration suite skips without local MongoDB) |
+| `npm test` | ✅ 38 pass (MongoDB reachable) — 11 pass + 27 skipped when it isn't (the JWT and integration suites need a DB for Better Auth's JWKS) |
 | `npm run seed` | ✅ creates `admin` / `manager1` / `manager2` / `customer` @caterpro.dev |
 | API runtime (`npx tsx watch src/index.ts`, :4000) | ✅ boots + connects to Atlas |
 
 Live auth surface (all verified with curl):
-`/api/auth/*` (Better Auth), `POST /api/token`, `GET /api/users/me`,
-`PATCH /api/admin/users/:id/role`, `GET /api/health`, `GET /api/rbac/{admin,manager,customer}`.
+`/api/auth/*` (Better Auth — incl. `GET /api/auth/jwks` and `GET /api/auth/token`
+from the JWT plugin), `POST /api/token`, `GET /api/users/me`,
+`PATCH /api/admin/users/:id/role`, `GET /api/health`,
+`GET /api/rbac/{admin,manager,customer}`.
 
 
 ## Commands (from repo root)
@@ -39,7 +41,8 @@ npm run build          # shared → api → web
 
 Single test (from `apps/api`): `npx vitest run tests/roles.test.ts` (3 pass),
 or `npx vitest run -t "shared roles"`. A `-t "RBAC"` filter matches **0
-tests** — no test title contains it (27 tests skip by default).
+tests** — no test title contains it (27 tests skip by default, i.e. whenever
+MongoDB is unreachable).
 
 ## Gotchas
 
@@ -121,6 +124,13 @@ tests** — no test title contains it (27 tests skip by default).
   demoted user's old token loses access on the very next request. The web
   client holds the token in memory (`lib/api.ts`) and re-mints it on 401;
   `jwtClient()` in `auth-client.ts` exposes the plugin's `/token` + `/jwks`.
+  Coverage: `tests/jwt.test.ts` (round-trip, tamper/forged payload, foreign
+  signing key, expired → `TOKEN_EXPIRED`, wrong `typ`, missing `role`) and the
+  JWT/ownership block in `tests/integration/api.test.ts` (JWKS publish,
+  `/api/auth/token` bearer, admin-only `/api/v1/users`, cross-customer and
+  cross-manager booking 401/403/200, and a demoted account's own bearer
+  flipping to 403 on the next request) — both suites skip when MongoDB is
+  down.
 - Live `/api/v1` endpoints: `GET /services` (paginated envelope, validated
   query), `GET /services/:id` (`{ data: { package, manager } }`),
   `POST /services` + `PATCH /services/:id` + `DELETE /services/:id`
