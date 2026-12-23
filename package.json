@@ -19,7 +19,9 @@
     "lint": "eslint apps/api packages/shared && npm run lint --workspace @caterpro/web",
     "test": "npm run test --workspace @caterpro/api",
     "seed": "npm run seed --workspace @caterpro/api",
-    "build": "npm run build:shared && npm run build --workspace @caterpro/api && npm run build --workspace @caterpro/web"
+    "build": "npm run build:shared && npm run build --workspace @caterpro/api && npm run build --workspace @caterpro/web",
+    "deploy:api": "vercel link --yes --project cater-server && vercel --prod --yes",
+    "deploy:web": "vercel link --yes --project caterpro-web && vercel --prod --yes"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

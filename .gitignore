@@ -35,3 +35,6 @@ Thumbs.db
 
 # Local render/visual-test scratch output
 .imgtest/
+
+.vercel
+.env*

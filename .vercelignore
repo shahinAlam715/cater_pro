@@ -1,0 +1,8 @@
+# Vercel CLI does NOT follow .gitignore (it only auto-skips .env.local /
+# .env.*.local) — without this file every .env (Atlas creds, Better Auth
+# secret, Gemini/Stripe keys) would be uploaded with the deployment.
+.env*
+!.env.example
+
+# Local scratch / build output rebuilt on Vercel anyway.
+.imgtest/

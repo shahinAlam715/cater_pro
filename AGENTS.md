@@ -5,18 +5,20 @@ App Router), `packages/shared` (Zod schemas, roles, API types — single source 
 truth). `README.md` documents the milestone-1 design (auth flow, RBAC matrix,
 error envelope) but **parts of it are now stale** — trust the code.
 
-## Status — all commands green (verified 2026-12-21)
+## Status — all commands green (verified 2026-12-22)
 
 Auth was mid-refactor (`src/lib/*` deleted, `config/env.ts` commented out).
 It has been **restored** — recovered from git history (commit `d81214a`,
 original milestone-1 code) and adapted — and the booking feature was built on
-top of it. The old commented-out blocks are gone; each file has one live
-implementation.
+top of it. Exception: `src/index.ts` carries its old entrypoint as a
+commented-out block at the top (added in commit `358b87f`) above the live
+`main()` — dead code; don't revive it, and don't assume "the commented-out
+blocks are gone" like older versions of this file claimed.
 
 | Command | State |
 | --- | --- |
 | `npm run lint` | ✅ passes |
-| `npm run typecheck` (api+shared) / `--workspace @caterpro/web` | ✅ 0 errors |
+| `npm run typecheck` | ✅ 0 errors (builds shared first, then api + web) |
 | `npm run build` | ✅ shared → api → web |
 | `npm test` | ✅ 38 pass (MongoDB reachable) — 11 pass + 27 skipped when it isn't (the JWT and integration suites need a DB for Better Auth's JWKS) |
 | `npm run seed` | ✅ creates `admin` / `manager1` / `manager2` / `customer` @caterpro.dev |
@@ -43,6 +45,12 @@ Single test (from `apps/api`): `npx vitest run tests/roles.test.ts` (3 pass),
 or `npx vitest run -t "shared roles"`. A `-t "RBAC"` filter matches **0
 tests** — no test title contains it (27 tests skip by default, i.e. whenever
 MongoDB is unreachable).
+
+Live Stripe E2E (from repo root): `npx tsx e2e_stripe.ts` — drives the
+**running dev API on `:4000`** through booking → manager status advances →
+Checkout session (incl. open-session reuse) → settlement → idempotency, and
+deletes every doc it created. Needs Atlas reachable via `apps/api/.env` and
+Stripe test keys (backfilled from `apps/web/.env`).
 
 ## Gotchas
 
@@ -213,17 +221,80 @@ MongoDB is unreachable).
   `config/env.ts` **backfills `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`
   from `apps/web/.env`** (skipped under the test env), so the key pair lives
   in one place; with no key `/pay` fails `503 SERVICE_UNAVAILABLE`.
-- **Vercel (serverless) entry**: the Express app also runs on Vercel as a
-  function — `src/vercel.ts` validates env → `connectDb()` → `createApp()`,
-  all memoized at module scope per warm lambda, and answers a pre-app failure
-  with the real message instead of `500 FUNCTION_INVOCATION_FAILED`. Two thin
-  catch-all entries re-export its default: `apps/api/api/[...path].ts` (Root
-  Directory = `apps/api`) and `api/[...path].ts` (Root Directory = repo root);
-  each maps `/api/*` onto the app, and a `vercel.json` in both places pins
-  `buildCommand: "npm run build"` so `@caterpro/shared`'s `dist` exists at
-  deploy time. Runtime gets its config from Vercel env vars (`MONGODB_USER`,
-  `MONGODB_PASS`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `WEB_ORIGIN`, …),
-  not from `apps/api/.env`.
+- **Vercel production deploy — WORKING (verified 2026-12-23)**: project
+  `cater-server` is linked **at the repo root** (`.vercel/project.json`;
+  the old `apps/api/.vercel` link pointed at a deleted project and is gone),
+  live at **`https://cater-server-two.vercel.app`** (the `cater-server`
+  alias was taken). Deploy from the repo root — `vercel --prod --yes` —
+  because the CLI uploads only the cwd, so an `apps/api`-cwd deploy omits
+  `packages/shared`. Three config files make it work (all uncommitted):
+  root `vercel.json` (`buildCommand: npm run build --workspace @caterpro/api`,
+  `outputDirectory: public` with a placeholder `public/index.html`, and
+  **rewrites `/api` + `/api/(.*)` → `/api/index`**), `api/index.mjs`
+  (`export { default } from "../apps/api/dist/vercel.js"`), and
+  `.vercelignore` (blocks `.env*` — the CLI does NOT follow `.gitignore`,
+  so without it every secret in `apps/api/.env` uploads). Two hard-won
+  rules for the entry file: it **must be `.mjs`** (root package.json has
+  no `"type": "module"`, so a `.ts` entry compiles to CJS and `require()`s
+  the ESM `apps/api` output → every invocation dies with `ERR_REQUIRE_ESM`)
+  and it **must be `index.mjs` + the rewrite** (in a non-Next.js project
+  Vercel's `api/[...path]` catch-all matches only ONE path segment —
+  `/api/health` works, `/api/v1/services` gets an edge 404). Runtime config
+  comes from Vercel env vars (`BETTER_AUTH_SECRET`, `MONGODB_USER`/`MONGODB_PASS`,
+  `GEMINI_API_KEY`/`GEMINI_AI_MODEL`, `STRIPE_SECRET_KEY`, `NODE_ENV`,
+  `BETTER_AUTH_URL` (the API's own URL) / `WEB_ORIGIN` (the **web app's**
+  URL — it also feeds Better Auth `trustedOrigins`, CORS, and the Stripe
+  success/cancel redirects), not from `apps/api/.env`;
+  `STRIPE_WEBHOOK_SECRET` is not set,
+  so the Stripe webhook route does not mount on Vercel. Live-verified:
+  `/api/health` (DB connected), `/api/v1/services`, `/api/auth/jwks`,
+  401 envelopes, and a real `sign-in/email`. `apps/api/api/[...path].ts`
+  and `apps/api/vercel.json` are restored to their committed form but are
+  **inert** (they only apply under a Root Directory = `apps/api` setup,
+  which is not the active one). Other uncommitted changes: `@caterpro/shared`
+  removed from `apps/api/package.json` deps (still imported by ~24 source
+  files — it resolves only via root hoisting; reinstalling workspaces may
+  not re-link it), `.gitignore` + `apps/api/.gitignore` now ignore `.vercel`.
+- **Vercel web deploy — WORKING (verified 2026-12-24)**: project
+  `caterpro-web` (Root Directory `apps/web`, framework `nextjs`,
+  `sourceFilesOutsideRootDirectory: true`), live at
+  **`https://caterpro-web-taupe.vercel.app`**. Same rule as the API: deploy
+  from the repo root so `packages/shared` uploads. **One directory links to
+  one project**, so a bare `vercel --prod` only hits whichever project was
+  linked last — use `npm run deploy:web` / `npm run deploy:api` (root
+  `package.json`), which flip `.vercel/project.json` first. Four things
+  that broke and must stay fixed:
+  1. **Root `vercel.json` leaks into Root-Directory projects** (CLI merges
+     upload-root config with the Root Directory's `apps/web/vercel.json`,
+     Root Directory wins on conflicts only). So `apps/web/vercel.json` must
+     keep ALL FOUR keys: `installCommand: "cd ../.. && npm install"`
+     (install runs in the Root Directory, where `@caterpro/shared` is not
+     resolvable from the registry), `buildCommand: "npm run build"` (fires
+     the `prebuild` that rebuilds shared), `outputDirectory: ".next"`
+     (root's `public` otherwise breaks the Next builder), and
+     `rewrites: []` (root's `/api → /api/index` would otherwise hijack
+     every web route before Next sees it).
+  2. **Same-origin API proxy**: the browser only ever calls `<web>/api/*`;
+     `next.config.ts` rewrites those to the Express API when
+     `API_PROXY_TARGET` is set (production only — local dev keeps the
+     direct cross-origin flow). Required because the two `*.vercel.app`
+     hosts are different sites (vercel.app is on the PSL) and the Better
+     Auth session cookie is `SameSite=Lax` — a cross-site fetch would never
+     carry it, silently killing every session. The rewrite array is
+     `afterFiles`, so `app/api/upload/route.ts` still wins (verified).
+  3. **`@tailwindcss/oxide-linux-x64-gnu@4.3.3` is pinned in
+     `apps/web/package.json` `optionalDependencies`**: npm's optional-deps
+     lockfile bug (npm/cli#4828) had recorded only the win32 oxide binding,
+     and every Linux build died with "Cannot find native binding" until the
+     linux entry was added directly. If tailwindcss is ever bumped, bump
+     this pin to match.
+  4. Env vars (production): `NEXT_PUBLIC_API_URL` = the web URL (inlined at
+     build), `API_PROXY_TARGET` = `https://cater-server-two.vercel.app`,
+     `IMAGEBB_API_KEY`. Live-verified: `/`, `/packages`, `/assistant`,
+     `/payment/{success,failure}` 200; proxy `/api/health` returns the
+     Express envelope; sign-in through the proxy yields a first-party
+     Set-Cookie that `/api/token` exchanges for a JWT; direct-API CORS
+     echoes the web origin; `/dashboard` 307s to `/login?next=…`.
 - Response shapes **differ per module**: `services` returns
   `{ data, total, page, limit, totalPages }`; `users`, `bookings`, `payments`,
   `categories` return bare `{ data }` (bookings create returns `201`, services
@@ -246,9 +317,10 @@ MongoDB is unreachable).
 - Menu items mostly ship **without `image`** — pages fall back to per-category
   Unsplash photos (`menuItemImage()` in
   `apps/web/src/components/packages/menu-images.ts`, URLs verified live; used
-  by both the package detail and booking details pages). If you add menu
-  images, keep them on `images.unsplash.com` (the only allowed host in
-  `next.config.ts`).
+  by both the package detail and booking details pages). Menu images are
+  conventionally on `images.unsplash.com`, but `next.config.ts` allows **any
+  https host** (`remotePatterns` hostname is `"**"`), so don't assume the
+  config enforces Unsplash-only.
 - New feature modules follow `src/modules/<name>/`:
   `service.route.ts` → `services.controler.ts` → `services.service.ts` →
   `services.model.ts`. **`controler` is misspelled in the real filename** — match
