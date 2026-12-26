@@ -8,19 +8,18 @@ import { useEffect, useRef, useState } from "react";
 
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 /** Greeting shown before the first message (client-side only). */
-const WELCOME: ChatMessage = {
-  role: "assistant",
-  content:
-    "How can I help you? I'm the Catering Assistant — tell me about your event (type, guest count, budget, food preferences) and I'll suggest suitable packages from our live menu and pricing. You can also ask anything about booking and payment.",
-};
+function welcomeMessage(t: (key: string) => string): ChatMessage {
+  return { role: "assistant", content: t("chat.welcome") };
+}
 
 const SUGGESTIONS = [
-  "Birthday party for 80 guests, budget ৳40,000 — suggest a package",
-  "How is the price of a package calculated?",
-  "How does booking and payment work?",
-  "Suggest a menu combination for a wedding",
+  "chat.suggest.birthday",
+  "chat.suggest.price",
+  "chat.suggest.booking",
+  "chat.suggest.menu",
 ] as const;
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -28,7 +27,7 @@ const MAX_MESSAGE_LENGTH = 2000;
 const userBubbleClass =
   "ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-[#509101] px-4 py-2.5 font-heading text-[14px] leading-[1.6] text-white";
 const assistantBubbleClass =
-  "max-w-[85%] rounded-2xl rounded-bl-sm border border-[#eaeaea] bg-white px-4 py-2.5 font-heading text-[14px] leading-[1.6] text-[#0a0a0a]";
+  "max-w-[85%] rounded-2xl rounded-bl-sm border border-line bg-surface px-4 py-2.5 font-heading text-[14px] leading-[1.6] text-ink";
 
 interface ChatConversationProps {
   /**
@@ -49,9 +48,10 @@ interface ChatConversationProps {
  * never lost.
  */
 export function ChatConversation({ variant }: ChatConversationProps) {
+  const { t } = useLanguage();
   const compact = variant === "widget";
   const reduceMotion = useReducedMotion();
-  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [welcomeMessage(t)]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,11 +82,7 @@ export function ChatConversation({ variant }: ChatConversationProps) {
       });
       setMessages([...current, { role: "assistant", content: response.data.message }]);
     } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? cause.message
-          : "The assistant is unavailable right now. Check your connection and try again.",
-      );
+      setError(cause instanceof ApiError ? cause.message : t("chat.error"));
     } finally {
       setLoading(false);
     }
@@ -96,7 +92,13 @@ export function ChatConversation({ variant }: ChatConversationProps) {
   function send(text: string): void {
     const content = text.trim();
     if (!content || loading) return;
-    const next = [...messages, { role: "user", content } satisfies ChatMessage];
+    // The opening greeting is kept in state so it travels with the history
+    // we post; re-translate it here in case the language changed since.
+    const history =
+      messages.length === 1 && messages[0].role === "assistant"
+        ? [welcomeMessage(t)]
+        : messages;
+    const next = [...history, { role: "user", content } satisfies ChatMessage];
     setMessages(next);
     setInput("");
     void post(next);
@@ -121,30 +123,36 @@ export function ChatConversation({ variant }: ChatConversationProps) {
         aria-live="polite"
         aria-busy={loading}
       >
-        {messages.map((message, index) => (
-          <motion.div
-            key={`${message.role}-${index}`}
-            {...rise}
-            className={message.role === "user" ? "flex" : "flex gap-2.5"}
-          >
-            {message.role === "assistant" ? (
-              <span
-                className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[#e6eddd]"
-                aria-hidden="true"
-              >
-                <ChefHat className="size-4 text-[#509101]" />
-              </span>
-            ) : null}
-            <p
-              className={
-                message.role === "user" ? userBubbleClass : `${assistantBubbleClass} break-words`
-              }
-              style={{ whiteSpace: "pre-wrap" }}
+        {messages.map((message, index) => {
+          // The untouched greeting is rendered from the dictionary so a
+          // language switch takes effect without touching stored history.
+          const isGreeting =
+            index === 0 && messages.length === 1 && message.role === "assistant";
+          return (
+            <motion.div
+              key={`${message.role}-${index}`}
+              {...rise}
+              className={message.role === "user" ? "flex" : "flex gap-2.5"}
             >
-              {message.content}
-            </p>
-          </motion.div>
-        ))}
+              {message.role === "assistant" ? (
+                <span
+                  className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[#e6eddd]"
+                  aria-hidden="true"
+                >
+                  <ChefHat className="size-4 text-[#509101]" />
+                </span>
+              ) : null}
+              <p
+                className={
+                  message.role === "user" ? userBubbleClass : `${assistantBubbleClass} break-words`
+                }
+                style={{ whiteSpace: "pre-wrap" }}
+              >
+                {isGreeting ? t("chat.welcome") : message.content}
+              </p>
+            </motion.div>
+          );
+        })}
 
         {loading ? (
           <motion.div {...rise} className="flex gap-2.5">
@@ -155,11 +163,11 @@ export function ChatConversation({ variant }: ChatConversationProps) {
               <ChefHat className="size-4 text-[#509101]" />
             </span>
             <p
-              className={`${assistantBubbleClass} flex items-center gap-2 text-[#666666]`}
-              aria-label="Assistant is thinking"
+              className={`${assistantBubbleClass} flex items-center gap-2 text-ink-2`}
+              aria-label={t("chat.thinkingAria")}
             >
               <Spinner className="size-4 text-[#509101]" />
-              Thinking…
+              {t("chat.thinking")}
             </p>
           </motion.div>
         ) : null}
@@ -174,10 +182,10 @@ export function ChatConversation({ variant }: ChatConversationProps) {
             <button
               key={suggestion}
               type="button"
-              onClick={() => send(suggestion)}
-              className="rounded-full border border-[#eaeaea] bg-white px-3.5 py-1.5 text-left font-heading text-[13px] font-medium text-[#457f01] transition-colors hover:bg-[#f4f8ee]"
+              onClick={() => send(t(suggestion))}
+              className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-left font-heading text-[13px] font-medium text-[#457f01] transition-colors hover:bg-surface-brand"
             >
-              {suggestion}
+              {t(suggestion)}
             </button>
           ))}
         </div>
@@ -196,7 +204,7 @@ export function ChatConversation({ variant }: ChatConversationProps) {
             disabled={loading}
             className="shrink-0 rounded-lg border border-[#dc2626] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white disabled:opacity-60"
           >
-            Retry
+            {t("chat.retry")}
           </button>
         </div>
       ) : null}
@@ -220,9 +228,9 @@ export function ChatConversation({ variant }: ChatConversationProps) {
           }}
           rows={2}
           maxLength={MAX_MESSAGE_LENGTH}
-          placeholder="Describe your event, guests, budget… (Enter to send, Shift+Enter for a new line)"
-          aria-label="Message the CaterPro Assistant"
-          className="min-h-[52px] flex-1 resize-none rounded-xl border border-[#eaeaea] bg-white px-4 py-3 font-heading text-[14px] leading-[1.5] text-[#0a0a0a] placeholder:text-[#999999] focus:border-[#509101] focus:outline-none"
+          placeholder={t("chat.placeholder")}
+          aria-label={t("chat.composerAria")}
+          className="min-h-[52px] flex-1 resize-none rounded-xl border border-line bg-surface px-4 py-3 font-heading text-[14px] leading-[1.5] text-ink placeholder:text-ink-3 focus:border-[#509101] focus:outline-none"
         />
         <button
           type="submit"
@@ -230,14 +238,13 @@ export function ChatConversation({ variant }: ChatConversationProps) {
           className="inline-flex h-[52px] items-center justify-center gap-2 rounded-xl bg-[#509101] px-5 font-heading text-[15px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? <Spinner className="size-4" /> : null}
-          {loading ? "Sending…" : "Send"}
+          {loading ? t("chat.sending") : t("chat.send")}
         </button>
       </form>
 
       {compact ? (
-        <p className="mt-2.5 text-center font-heading text-[11px] leading-[1.5] text-[#999999]">
-          From CaterPro&apos;s live package data — confirm the final price with the Catering
-          Manager.
+        <p className="mt-2.5 text-center font-heading text-[11px] leading-[1.5] text-ink-3">
+          {t("chat.widgetDisclaimer")}
         </p>
       ) : null}
     </>
@@ -248,6 +255,8 @@ export function ChatConversation({ variant }: ChatConversationProps) {
  * Full-screen chat page body for `/assistant` (header + panel + footer note).
  */
 export function ChatPanel() {
+  const { t } = useLanguage();
+
   return (
     <div className="mx-auto w-full max-w-[880px] px-5 py-8 sm:px-8">
       {/* Header */}
@@ -255,22 +264,21 @@ export function ChatPanel() {
         <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#e6eddd]">
           <ChefHat className="size-7 text-[#509101]" aria-hidden="true" />
         </span>
-        <h1 className="mt-3 font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a] sm:text-[30px]">
-          CaterPro Assistant
+        <h1 className="mt-3 font-heading text-[26px] font-bold leading-[1.2] text-ink sm:text-[30px]">
+          {t("chat.brand")}
         </h1>
-        <p className="mt-1.5 font-heading text-[15px] text-[#666666]">
-          Package suggestions, pricing, menus, booking &amp; payment — ask anything.
+        <p className="mt-1.5 font-heading text-[15px] text-ink-2">
+          {t("chat.headingSub")}
         </p>
       </div>
 
-      <div className="rounded-2xl border border-[#eaeaea] bg-[#f9f9f9] p-4 sm:p-5">
+      <div className="rounded-2xl border border-line bg-surface-2 p-4 sm:p-5">
         <ChatConversation variant="page" />
 
-        <p className="mt-3 text-center font-heading text-[12px] text-[#999999]">
-          Answers are generated from CaterPro&apos;s live package data — always confirm the final
-          price with the Catering Manager.{" "}
+        <p className="mt-3 text-center font-heading text-[12px] text-ink-3">
+          {t("chat.footerText")}{" "}
           <Link href="/packages" className="text-[#457f01] underline-offset-2 hover:underline">
-            Browse packages
+            {t("chat.footerLink")}
           </Link>
         </p>
       </div>

@@ -11,13 +11,7 @@ import type {
   UserListItem,
   UserProfile,
 } from "@caterpro/shared";
-import {
-  adminCreateUserSchema,
-  categorySchema,
-  BOOKING_STATUSES,
-  ROLES,
-  ROLE_LABELS,
-} from "@caterpro/shared";
+import { adminCreateUserSchema, categorySchema, BOOKING_STATUSES, ROLES } from "@caterpro/shared";
 import {
   Crown,
   Eye,
@@ -37,11 +31,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import {
-  BookingStatusBadge,
-  BOOKING_STATUS_LABELS,
-  PaymentStatusBadge,
-} from "@/components/bookings/booking-status";
+import { BookingStatusBadge, PaymentStatusBadge } from "@/components/bookings/booking-status";
 import {
   BarChart,
   DashboardHeader,
@@ -59,6 +49,7 @@ import { useDashboardNav } from "@/components/dashboard/dashboard-nav";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 import { zodFieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
@@ -71,9 +62,9 @@ type AdminData = {
 };
 
 const inputClass =
-  "h-11 w-full rounded-lg border border-[#eaeaea] bg-white px-3 font-heading text-[15px] text-[#050505] placeholder:text-[#999999] focus:border-[#509101] focus:outline-none disabled:bg-[#f9f9f9] disabled:text-[#999999]";
+  "h-11 w-full rounded-lg border border-line bg-surface px-3 font-heading text-[15px] text-ink placeholder:text-ink-3 focus:border-[#509101] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
 
-const labelClass = "block font-heading text-[14px] font-semibold text-[#0a0a0a]";
+const labelClass = "block font-heading text-[14px] font-semibold text-ink";
 
 const errorClass = "mt-1 font-heading text-[13px] text-[#dc2626]";
 
@@ -81,14 +72,17 @@ const buttonPrimary =
   "inline-flex items-center gap-1.5 rounded-lg bg-[#509101] px-4 py-2 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:cursor-not-allowed disabled:opacity-60";
 
 const buttonGhost =
-  "rounded-lg border border-[#e5e7eb] bg-white px-3 py-1.5 font-heading text-[13px] font-semibold text-[#0a0a0a] transition-colors hover:bg-[#f3f4f6] disabled:opacity-60";
+  "rounded-lg border border-line bg-surface px-3 py-1.5 font-heading text-[13px] font-semibold text-ink transition-colors hover:bg-surface-hover disabled:opacity-60";
 
 const buttonDanger =
   "rounded-lg border border-[#dc2626] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white disabled:opacity-60";
 
 /** Small coloured pill for an account status. */
 function StatusPill({ status }: { status: string }) {
+  const { t } = useLanguage();
   const active = status === "active";
+  const statusKey = `adm.accountStatus.${status}`;
+  const statusLabel = t(statusKey);
   return (
     <span
       className={cn(
@@ -96,7 +90,7 @@ function StatusPill({ status }: { status: string }) {
         active ? "bg-[#e6eddd] text-[#457f01]" : "bg-[#fef3c7] text-[#92400e]",
       )}
     >
-      {active ? "Active" : status.charAt(0).toUpperCase() + status.slice(1)}
+      {statusLabel === statusKey ? status.charAt(0).toUpperCase() + status.slice(1) : statusLabel}
     </span>
   );
 }
@@ -108,10 +102,10 @@ function StatusPill({ status }: { status: string }) {
  */
 type PaymentLabel = "paid" | "awaiting" | "unpaid";
 
-const PAYMENT_LABELS: Record<PaymentLabel, { text: string; className: string }> = {
-  paid: { text: "Paid", className: "bg-[#e6eddd] text-[#457f01]" },
-  awaiting: { text: "Awaiting Payment", className: "bg-[#fef3c7] text-[#92400e]" },
-  unpaid: { text: "Unpaid", className: "bg-[#fef3c7] text-[#92400e]" },
+const PAYMENT_LABELS: Record<PaymentLabel, { key: string; className: string }> = {
+  paid: { key: "status.paid", className: "bg-[#e6eddd] text-[#457f01]" },
+  awaiting: { key: "status.awaiting", className: "bg-[#fef3c7] text-[#92400e]" },
+  unpaid: { key: "status.unpaid", className: "bg-[#fef3c7] text-[#92400e]" },
 };
 
 function paymentLabelOf(booking: Booking): PaymentLabel {
@@ -122,7 +116,7 @@ function paymentLabelOf(booking: Booking): PaymentLabel {
 
 const METHOD_LABELS: Record<string, string> = {
   sslcommerz: "SSLCommerz",
-  simulated: "Simulated",
+  simulated: "adm.transactions.methodSimulated",
   stripe: "Stripe",
 };
 
@@ -131,7 +125,7 @@ const methodLabel = (method: string): string => METHOD_LABELS[method] ?? method;
 const skeletonRows = (
   <div className="space-y-3" aria-busy="true">
     {[0, 1].map((row) => (
-      <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+      <Skeleton key={row} className="h-14 w-full rounded-xl bg-skeleton" />
     ))}
   </div>
 );
@@ -155,6 +149,8 @@ function ViewDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
@@ -174,15 +170,15 @@ function ViewDialog({
         aria-modal="true"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border border-[#eaeaea] bg-white p-5 shadow-xl"
+        className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl"
       >
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="font-heading text-[17px] font-bold text-[#0a0a0a]">{title}</h2>
+          <h2 className="font-heading text-[17px] font-bold text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-[#666666] transition-colors hover:bg-[#f3f4f6] hover:text-[#0a0a0a]"
+            aria-label={t("adm.dialog.close")}
+            className="rounded-lg p-1.5 text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
@@ -196,9 +192,9 @@ function ViewDialog({
 /** Definition rows inside the View dialog. */
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-[#f0f0f0] py-2.5 last:border-0">
-      <dt className="font-heading text-[13px] text-[#666666]">{label}</dt>
-      <dd className="text-right font-heading text-[14px] font-semibold text-[#0a0a0a]">{value}</dd>
+    <div className="flex items-start justify-between gap-3 border-b border-line py-2.5 last:border-0">
+      <dt className="font-heading text-[13px] text-ink-2">{label}</dt>
+      <dd className="text-right font-heading text-[14px] font-semibold text-ink">{value}</dd>
     </div>
   );
 }
@@ -210,6 +206,7 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
  * CRUD, filtered all-bookings, and the transactions KPIs.
  */
 export function AdminDashboard({ user }: { user: UserProfile }) {
+  const { t } = useLanguage();
   const [data, setData] = useState<AdminData | null>(null);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -289,7 +286,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       toast.success(successMessage);
       refresh();
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "The update failed. Please try again.");
+      toast.error(error instanceof ApiError ? error.message : t("adm.toast.updateFailed"));
     } finally {
       setBusyKey(null);
     }
@@ -299,14 +296,14 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     mutate(
       `status-${entry._id}`,
       () => api.patch(`/api/admin/users/${entry._id}/status`, { status }),
-      `${entry.name} ${status === "active" ? "activated" : "deactivated"}.`,
+      `${entry.name} ${status === "active" ? t("adm.toast.activated") : t("adm.toast.deactivated")}`,
     );
 
   const setUserRole = (entry: UserListItem, role: Role) =>
     mutate(
       `role-${entry._id}`,
       () => api.patch(`/api/admin/users/${entry._id}/role`, { role }),
-      `${entry.name} is now ${role === "manager" ? "a Catering Manager" : `a ${role}`}.`,
+      `${entry.name} ${t("adm.toast.isNow")} ${t(`role.${role}`)}${t("adm.toast.sentenceEnd")}`,
     );
 
   /* ---------------- add manager ---------------- */
@@ -319,7 +316,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       const errors = zodFieldErrors(parsed.error);
       setManagerFormErrors(errors);
       const first = parsed.error.issues[0];
-      toast.error(first ? `${first.path.join(".")}: ${first.message}` : "Please fix the highlighted fields.");
+      toast.error(first ? `${first.path.join(".")}: ${first.message}` : t("adm.form.fixFields"));
       return;
     }
     setManagerFormErrors({});
@@ -327,12 +324,14 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     setSavingManager(true);
     try {
       await api.post("/api/admin/users", parsed.data);
-      toast.success(`${parsed.data.name} created as ${parsed.data.role}.`);
+      toast.success(
+        `${parsed.data.name} ${t("adm.toast.createdAs")} ${t(`role.${parsed.data.role}`)}${t("adm.toast.createdSuffix")}`,
+      );
       setManagerForm({ name: "", email: "", password: "", role: "manager" });
       setAddManagerOpen(false);
       refresh();
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Could not create the account.");
+      toast.error(error instanceof ApiError ? error.message : t("adm.toast.accountCreateFailed"));
     } finally {
       setSavingManager(false);
     }
@@ -352,7 +351,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       const errors = zodFieldErrors(parsed.error);
       setCatErrors(errors);
       const first = parsed.error.issues[0];
-      toast.error(first ? `${first.path.join(".")}: ${first.message}` : "Please fix the highlighted fields.");
+      toast.error(first ? `${first.path.join(".")}: ${first.message}` : t("adm.form.fixFields"));
       return;
     }
     setCatErrors({});
@@ -361,26 +360,29 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     try {
       if (catForm.id) {
         await api.patch(`/api/v1/categories/${catForm.id}`, parsed.data);
-        toast.success("Category updated.");
+        toast.success(t("adm.toast.categoryUpdated"));
       } else {
         await api.post("/api/v1/categories", parsed.data);
-        toast.success("Category added.");
+        toast.success(t("adm.toast.categoryAdded"));
       }
       setCatForm({ ...emptyCategoryForm });
       refresh();
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Could not save the category.");
+      toast.error(error instanceof ApiError ? error.message : t("adm.toast.categorySaveFailed"));
     } finally {
       setSavingCategory(false);
     }
   }
 
   async function handleCategoryDelete(entry: CategoryRecord) {
-    if (!window.confirm(`Delete category "${entry.name}"?`)) return;
+    const confirmed = window.confirm(
+      `${t("adm.confirm.deleteCategoryBefore")} "${entry.name}"${t("adm.confirm.deleteCategoryAfter")}`,
+    );
+    if (!confirmed) return;
     await mutate(
       `cat-${entry._id}`,
       () => api.delete(`/api/v1/categories/${entry._id}`),
-      `Category "${entry.name}" deleted.`,
+      `${t("adm.col.category")} "${entry.name}"${t("adm.toast.categoryDeletedAfter")}`,
     );
   }
 
@@ -394,12 +396,12 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
         | { url?: string; error?: { message?: string } }
         | null;
       if (!response.ok || !body?.url) {
-        throw new Error(body?.error?.message ?? "The upload failed. Please try again.");
+        throw new Error(body?.error?.message ?? t("adm.toast.uploadFailedRetry"));
       }
       setCatForm((current) => ({ ...current, icon: body.url! }));
-      toast.success("Icon uploaded.");
+      toast.success(t("adm.toast.iconUploaded"));
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "The upload failed.");
+      toast.error(cause instanceof Error ? cause.message : t("adm.toast.uploadFailed"));
     } finally {
       setUploadingIcon(false);
     }
@@ -456,7 +458,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     .slice(0, 5)
     .map(([packageId, count]) => ({
       packageId,
-      name: packageById.get(packageId)?.name ?? "Removed package",
+      name: packageById.get(packageId)?.name ?? t("adm.overview.removedPackage"),
       count,
     }));
 
@@ -525,12 +527,12 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const popularColumns: Column<(typeof popular)[number]>[] = [
     {
       key: "name",
-      header: "Package",
+      header: t("adm.col.package"),
       render: (row) => <span className="font-semibold">{row.name}</span>,
     },
     {
       key: "bookings",
-      header: "Bookings",
+      header: t("adm.col.bookings"),
       className: "text-right",
       render: (row) => String(row.count),
     },
@@ -540,25 +542,25 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const overviewManagerColumns: Column<UserListItem>[] = [
     {
       key: "name",
-      header: "Name",
+      header: t("adm.col.name"),
       render: (entry) => <span className="font-semibold">{entry.businessName || entry.name}</span>,
     },
     {
       key: "packages",
-      header: "Packages",
+      header: t("adm.col.packages"),
       className: "text-right",
       render: (entry) =>
         String(packages.filter((pkg) => pkg.managerId === String(entry._id)).length),
     },
     {
       key: "bookings",
-      header: "Bookings",
+      header: t("adm.col.bookings"),
       className: "text-right",
       render: (entry) => String(bookingsByManager.get(String(entry._id)) ?? 0),
     },
     {
       key: "status",
-      header: "Status",
+      header: t("adm.col.status"),
       render: (entry) => <StatusPill status={entry.status ?? "active"} />,
     },
   ];
@@ -567,31 +569,31 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const managerColumns: Column<UserListItem>[] = [
     {
       key: "name",
-      header: "Name",
+      header: t("adm.col.name"),
       render: (entry) => <span className="font-semibold">{entry.businessName || entry.name}</span>,
     },
-    { key: "email", header: "Email", render: (entry) => entry.email },
+    { key: "email", header: t("adm.col.email"), render: (entry) => entry.email },
     {
       key: "packages",
-      header: "Packages",
+      header: t("adm.col.packages"),
       className: "text-right",
       render: (entry) =>
         String(packages.filter((pkg) => pkg.managerId === String(entry._id)).length),
     },
     {
       key: "bookings",
-      header: "Bookings",
+      header: t("adm.col.bookings"),
       className: "text-right",
       render: (entry) => String(bookingsByManager.get(String(entry._id)) ?? 0),
     },
     {
       key: "status",
-      header: "Status",
+      header: t("adm.col.status"),
       render: (entry) => <StatusPill status={entry.status ?? "active"} />,
     },
     {
       key: "actions",
-      header: "Actions",
+      header: t("adm.col.actions"),
       className: "text-right",
       render: (entry) => {
         const active = (entry.status ?? "active") === "active";
@@ -600,7 +602,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={() => setViewUser(entry)} className={buttonGhost}>
               <Eye className="mr-1 inline size-3.5" aria-hidden="true" />
-              View
+              {t("adm.action.view")}
             </button>
             {active ? (
               <button
@@ -609,7 +611,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                 disabled={busy}
                 className={buttonDanger}
               >
-                Deactivate
+                {t("adm.action.deactivate")}
               </button>
             ) : (
               <button
@@ -618,7 +620,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                 disabled={busy}
                 className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
               >
-                Activate
+                {t("adm.action.activate")}
               </button>
             )}
           </div>
@@ -631,20 +633,20 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const customerColumns: Column<UserListItem>[] = [
     {
       key: "name",
-      header: "Name",
+      header: t("adm.col.name"),
       render: (entry) => <span className="font-semibold">{entry.name}</span>,
     },
-    { key: "email", header: "Email", render: (entry) => entry.email },
-    { key: "role", header: "Role", render: (entry) => ROLE_LABELS[entry.role] },
+    { key: "email", header: t("adm.col.email"), render: (entry) => entry.email },
+    { key: "role", header: t("adm.col.role"), render: (entry) => t(`role.${entry.role}`) },
     {
       key: "bookings",
-      header: "Bookings",
+      header: t("adm.col.bookings"),
       className: "text-right",
       render: (entry) => String(bookingsByCustomer.get(String(entry._id)) ?? 0),
     },
     {
       key: "change-role",
-      header: "Change role",
+      header: t("adm.col.changeRole"),
       render: (entry) => {
         const busy = busyKey === `role-${entry._id}`;
         const isSelf = entry._id === user.id;
@@ -652,14 +654,14 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
           <select
             value={entry.role}
             disabled={busy || isSelf}
-            aria-label={`Change role for ${entry.name}`}
-            title={isSelf ? "You cannot change your own role." : undefined}
+            aria-label={`${t("adm.customers.changeRoleAria")} ${entry.name}`}
+            title={isSelf ? t("adm.customers.selfRoleLocked") : undefined}
             onChange={(event) => void setUserRole(entry, event.target.value as Role)}
-            className="h-9 rounded-lg border border-[#eaeaea] bg-white px-2 font-heading text-[13px] text-[#050505] focus:border-[#509101] focus:outline-none disabled:bg-[#f9f9f9] disabled:text-[#999999]"
+            className="h-9 rounded-lg border border-line bg-surface px-2 font-heading text-[13px] text-ink focus:border-[#509101] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3"
           >
             {ROLES.map((role) => (
               <option key={role} value={role}>
-                {ROLE_LABELS[role]}
+                {t(`role.${role}`)}
               </option>
             ))}
           </select>
@@ -668,11 +670,11 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     },
     {
       key: "view",
-      header: "View",
+      header: t("adm.action.view"),
       className: "text-right",
       render: (entry) => (
         <button type="button" onClick={() => setViewUser(entry)} className={buttonGhost}>
-          View
+          {t("adm.action.view")}
         </button>
       ),
     },
@@ -682,20 +684,20 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const adminPackageColumns: Column<CateringPackage>[] = [
     {
       key: "name",
-      header: "Package",
+      header: t("adm.col.package"),
       render: (pkg) => <span className="font-semibold">{pkg.name}</span>,
     },
-    { key: "category", header: "Category", render: (pkg) => pkg.category },
+    { key: "category", header: t("adm.col.category"), render: (pkg) => pkg.category },
     {
       key: "price",
-      header: "Price",
+      header: t("adm.col.price"),
       className: "text-right",
       render: (pkg) => <span className="font-semibold">৳{money(pkg.pricePerPerson)}</span>,
     },
-    { key: "manager", header: "Manager", render: (pkg) => displayName(pkg.managerId) },
+    { key: "manager", header: t("adm.col.manager"), render: (pkg) => displayName(pkg.managerId) },
     {
       key: "visibility",
-      header: "Visibility",
+      header: t("adm.col.visibility"),
       render: (pkg) => (
         <span
           className={cn(
@@ -703,13 +705,13 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             pkg.isAvailable ? "bg-[#e6eddd] text-[#457f01]" : "bg-[#fef3c7] text-[#92400e]",
           )}
         >
-          {pkg.isAvailable ? "Active" : "Hidden"}
+          {pkg.isAvailable ? t("adm.pkg.active") : t("adm.pkg.hidden")}
         </span>
       ),
     },
     {
       key: "actions",
-      header: "Actions",
+      header: t("adm.col.actions"),
       className: "text-right",
       render: (pkg) => {
         const id = String(pkg._id);
@@ -717,7 +719,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
         return (
           <div className="flex items-center justify-end gap-2">
             <Link href={`/packages/${id}`} className={buttonGhost}>
-              View
+              {t("adm.action.view")}
             </Link>
             <button
               type="button"
@@ -726,27 +728,32 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                 void mutate(
                   `pkg-${id}`,
                   () => api.patch(`/api/v1/services/${id}`, { isAvailable: !pkg.isAvailable }),
-                  pkg.isAvailable ? `"${pkg.name}" hidden.` : `"${pkg.name}" is visible again.`,
+                  pkg.isAvailable
+                    ? `"${pkg.name}"${t("adm.packages.hiddenToast")}`
+                    : `"${pkg.name}"${t("adm.packages.visibleToast")}`,
                 )
               }
               className={buttonGhost}
             >
-              {pkg.isAvailable ? "Hide" : "Show"}
+              {pkg.isAvailable ? t("adm.action.hide") : t("adm.action.show")}
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => {
-                if (!window.confirm(`Remove "${pkg.name}"? Existing bookings keep their history.`)) return;
+                const confirmed = window.confirm(
+                  `${t("adm.packages.removeConfirmBefore")} "${pkg.name}"${t("adm.packages.removeConfirmAfter")}`,
+                );
+                if (!confirmed) return;
                 void mutate(
                   `pkg-${id}`,
                   () => api.delete(`/api/v1/services/${id}`),
-                  `"${pkg.name}" removed.`,
+                  `"${pkg.name}"${t("adm.packages.removedToast")}`,
                 );
               }}
               className={buttonDanger}
             >
-              Remove
+              {t("adm.action.remove")}
             </button>
           </div>
         );
@@ -758,35 +765,41 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const categoryColumns: Column<CategoryRecord>[] = [
     {
       key: "icon",
-      header: "Icon",
+      header: t("adm.col.icon"),
       render: (entry) =>
         entry.icon ? (
           // eslint-disable-next-line @next/next/no-img-element -- remote category icon (ImgBB/Unsplash), no next/image host config for arbitrary URLs
           <img
             src={entry.icon}
             alt=""
-            className="size-8 rounded-lg border border-[#eaeaea] object-cover"
+            className="size-8 rounded-lg border border-line object-cover"
           />
         ) : (
-          <span className="font-heading text-[13px] text-[#999999]">Icon</span>
+          <span className="font-heading text-[13px] text-ink-3">{t("adm.col.icon")}</span>
         ),
     },
     {
       key: "name",
-      header: "Name",
+      header: t("adm.col.name"),
       render: (entry) => (
         <span className="font-semibold">
           {entry.name}
           {entry.builtIn && (
-            <span className="ml-2 font-heading text-[12px] font-medium text-[#999999]">built-in</span>
+            <span className="ml-2 font-heading text-[12px] font-medium text-ink-3">
+              {t("adm.categories.builtIn")}
+            </span>
           )}
         </span>
       ),
     },
-    { key: "description", header: "Description", render: (entry) => entry.description || "—" },
+    {
+      key: "description",
+      header: t("adm.col.description"),
+      render: (entry) => entry.description || "—",
+    },
     {
       key: "actions",
-      header: "Actions",
+      header: t("adm.col.actions"),
       className: "text-right",
       render: (entry) => {
         const busy = busyKey === `cat-${entry._id}`;
@@ -805,7 +818,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               }}
               className={buttonGhost}
             >
-              Edit
+              {t("adm.action.edit")}
             </button>
             <button
               type="button"
@@ -813,7 +826,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               onClick={() => void handleCategoryDelete(entry)}
               className={buttonDanger}
             >
-              Delete
+              {t("adm.action.delete")}
             </button>
           </div>
         );
@@ -828,19 +841,31 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       header: "ID",
       render: (booking) => <span className="font-semibold">{shortId(booking._id)}</span>,
     },
-    { key: "customer", header: "Customer", render: (booking) => booking.customerName ?? "—" },
-    { key: "package", header: "Package", render: (booking) => booking.packageName ?? "—" },
-    { key: "manager", header: "Manager", render: (booking) => displayName(booking.managerId) },
-    { key: "date", header: "Date", render: (booking) => formatDate(booking.eventDate) },
+    {
+      key: "customer",
+      header: t("adm.col.customer"),
+      render: (booking) => booking.customerName ?? "—",
+    },
+    {
+      key: "package",
+      header: t("adm.col.package"),
+      render: (booking) => booking.packageName ?? "—",
+    },
+    {
+      key: "manager",
+      header: t("adm.col.manager"),
+      render: (booking) => displayName(booking.managerId),
+    },
+    { key: "date", header: t("adm.col.date"), render: (booking) => formatDate(booking.eventDate) },
     {
       key: "total",
-      header: "Total",
+      header: t("adm.col.total"),
       className: "text-right",
       render: (booking) => <span className="font-semibold">৳{money(booking.totalAmount)}</span>,
     },
     {
       key: "payment",
-      header: "Payment",
+      header: t("adm.col.payment"),
       render: (booking) => {
         const label = PAYMENT_LABELS[paymentLabelOf(booking)];
         return (
@@ -850,23 +875,23 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               label.className,
             )}
           >
-            {label.text}
+            {t(label.key)}
           </span>
         );
       },
     },
     {
       key: "status",
-      header: "Status",
+      header: t("adm.col.status"),
       render: (booking) => <BookingStatusBadge status={booking.bookingStatus} />,
     },
     {
       key: "view",
-      header: "View",
+      header: t("adm.action.view"),
       className: "text-right",
       render: (booking) => (
         <Link href={`/dashboard/customer/bookings/${booking._id}`} className={buttonGhost}>
-          View
+          {t("adm.action.view")}
         </Link>
       ),
     },
@@ -876,45 +901,49 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   const transactionColumns: Column<PaymentRecord>[] = [
     {
       key: "transaction",
-      header: "Transaction",
+      header: t("adm.col.transaction"),
       render: (payment) => (
         <div>
           <p className="font-semibold">{payment.transactionId}</p>
-          <p className="text-[13px] text-[#666666]">{shortId(payment.bookingId)}</p>
+          <p className="text-[13px] text-ink-2">{shortId(payment.bookingId)}</p>
         </div>
       ),
     },
     {
       key: "customer",
-      header: "Customer",
+      header: t("adm.col.customer"),
       render: (payment) =>
         bookingById.get(payment.bookingId)?.customerName ??
         (payment.customerId ? displayName(payment.customerId) : "—"),
     },
     {
       key: "manager",
-      header: "Manager",
+      header: t("adm.col.manager"),
       render: (payment) => (payment.managerId ? displayName(payment.managerId) : "—"),
     },
     {
       key: "amount",
-      header: "Amount",
+      header: t("adm.col.amount"),
       className: "text-right",
       render: (payment) => <span className="font-semibold">৳{money(payment.amount)}</span>,
     },
-    { key: "method", header: "Method", render: (payment) => methodLabel(payment.paymentMethod) },
+    {
+      key: "method",
+      header: t("adm.col.method"),
+      render: (payment) => t(methodLabel(payment.paymentMethod)),
+    },
     {
       key: "status",
-      header: "Status",
+      header: t("adm.col.status"),
       render: (payment) => <PaymentStatusBadge status={payment.paymentStatus} />,
     },
     {
       key: "view",
-      header: "View",
+      header: t("adm.action.view"),
       className: "text-right",
       render: (payment) => (
         <Link href={`/dashboard/customer/bookings/${payment.bookingId}`} className={buttonGhost}>
-          View
+          {t("adm.action.view")}
         </Link>
       ),
     },
@@ -933,11 +962,11 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
   if (failed) {
     return (
       <div className="space-y-6">
-        <DashboardHeader title="Platform Overview" user={user} />
+        <DashboardHeader title={t("adm.overview.title")} user={user} />
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed p-6">
-          <p className="flex items-center gap-2 font-heading text-[14px] text-[#6b7280]">
+          <p className="flex items-center gap-2 font-heading text-[14px] text-ink-2">
             <WifiOff className="size-4" aria-hidden="true" />
-            Couldn&apos;t load platform data.
+            {t("adm.overview.failed")}
           </p>
           <button
             type="button"
@@ -947,7 +976,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             }}
             className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
           >
-            Try again
+            {t("adm.overview.tryAgain")}
           </button>
         </div>
       </div>
@@ -961,8 +990,8 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       <div className="space-y-6">
         <Section
           id="managers"
-          title="Catering Managers"
-          description="Manager accounts on the platform — activate, deactivate, or add new ones."
+          title={t("adm.managers.title")}
+          description={t("adm.managers.desc")}
           action={
             <button
               type="button"
@@ -970,7 +999,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               className={buttonPrimary}
             >
               <UserPlus className="size-4" aria-hidden="true" />
-              Add manager
+              {t("adm.managers.add")}
             </button>
           }
         >
@@ -978,15 +1007,17 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             <form
               onSubmit={handleAddManager}
               noValidate
-              className="mb-5 rounded-xl border border-[#eaeaea] bg-[#f9f9f9] p-4"
+              className="mb-5 rounded-xl border border-line bg-surface-2 p-4"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
-                <p className="font-heading text-[15px] font-bold text-[#0a0a0a]">Add manager</p>
+                <p className="font-heading text-[15px] font-bold text-ink">
+                  {t("adm.managers.add")}
+                </p>
                 <button
                   type="button"
                   onClick={() => setAddManagerOpen(false)}
-                  aria-label="Close the add manager form"
-                  className="rounded-lg p-1.5 text-[#666666] transition-colors hover:bg-[#f0f0f0] hover:text-[#0a0a0a]"
+                  aria-label={t("adm.managers.closeForm")}
+                  className="rounded-lg p-1.5 text-ink-2 transition-colors hover:bg-skeleton hover:text-ink"
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -995,14 +1026,14 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="am-name" className={labelClass}>
-                    Name
+                    {t("adm.col.name")}
                   </label>
                   <input
                     id="am-name"
                     type="text"
                     value={managerForm.name}
                     onChange={(event) => setManagerForm({ ...managerForm, name: event.target.value })}
-                    placeholder="Anwar Catering"
+                    placeholder={t("adm.managers.namePlaceholder")}
                     aria-invalid={managerFormErrors.name ? true : undefined}
                     className={`${inputClass} mt-2 ${managerFormErrors.name ? "border-[#dc2626]" : ""}`}
                   />
@@ -1010,7 +1041,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                 </div>
                 <div>
                   <label htmlFor="am-email" className={labelClass}>
-                    Email
+                    {t("adm.col.email")}
                   </label>
                   <input
                     id="am-email"
@@ -1025,7 +1056,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                 </div>
                 <div>
                   <label htmlFor="am-password" className={labelClass}>
-                    Password
+                    {t("adm.field.password")}
                   </label>
                   <input
                     id="am-password"
@@ -1034,7 +1065,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                     onChange={(event) =>
                       setManagerForm({ ...managerForm, password: event.target.value })
                     }
-                    placeholder="At least 8 characters"
+                    placeholder={t("adm.managers.passwordPlaceholder")}
                     aria-invalid={managerFormErrors.password ? true : undefined}
                     className={`${inputClass} mt-2 ${managerFormErrors.password ? "border-[#dc2626]" : ""}`}
                   />
@@ -1044,7 +1075,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                 </div>
                 <div>
                   <label htmlFor="am-role" className={labelClass}>
-                    Role
+                    {t("adm.col.role")}
                   </label>
                   <select
                     id="am-role"
@@ -1052,15 +1083,15 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                     onChange={(event) => setManagerForm({ ...managerForm, role: event.target.value })}
                     className={`${inputClass} mt-2`}
                   >
-                    <option value="manager">Catering Manager</option>
-                    <option value="customer">Customer</option>
-                    <option value="admin">Admin</option>
+                    <option value="manager">{t("role.manager")}</option>
+                    <option value="customer">{t("role.customer")}</option>
+                    <option value="admin">{t("role.admin")}</option>
                   </select>
                 </div>
               </div>
 
               <button type="submit" disabled={savingManager} className={`${buttonPrimary} mt-4`}>
-                {savingManager ? "Creating…" : "Create account"}
+                {savingManager ? t("adm.managers.creating") : t("adm.managers.createAccount")}
               </button>
             </form>
           )}
@@ -1070,20 +1101,20 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               type="search"
               value={managerSearch}
               onChange={(event) => setManagerSearch(event.target.value)}
-              placeholder="Search managers"
-              aria-label="Search managers"
+              placeholder={t("adm.managers.search")}
+              aria-label={t("adm.managers.search")}
               className={`${inputClass} sm:max-w-xs`}
             />
             <select
               value={managerStatus}
               onChange={(event) => setManagerStatus(event.target.value)}
-              aria-label="Filter by status"
+              aria-label={t("adm.managers.statusAria")}
               className={`${inputClass} sm:max-w-[200px]`}
             >
-              <option value="all">All status</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="suspended">Suspended</option>
+              <option value="all">{t("adm.managers.allStatus")}</option>
+              <option value="active">{t("adm.accountStatus.active")}</option>
+              <option value="inactive">{t("adm.accountStatus.inactive")}</option>
+              <option value="suspended">{t("adm.accountStatus.suspended")}</option>
             </select>
           </FilterBar>
 
@@ -1096,28 +1127,31 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               rowKey={(entry) => String(entry._id)}
               minWidth={860}
               emptyIcon={Crown}
-              emptyTitle="No managers yet"
-              emptyDescription="Accounts promoted to Catering Manager will appear here."
+              emptyTitle={t("adm.managers.emptyTitle")}
+              emptyDescription={t("adm.managers.emptyDesc")}
             />
           )}
         </Section>
 
         {viewUser && (
-          <ViewDialog title="Manager details" onClose={() => setViewUser(null)}>
+          <ViewDialog title={t("adm.managers.detailsTitle")} onClose={() => setViewUser(null)}>
             <dl>
-              <DetailRow label="Name" value={viewUser.businessName || viewUser.name} />
-              <DetailRow label="Email" value={viewUser.email} />
-              <DetailRow label="Status" value={<StatusPill status={viewUser.status ?? "active"} />} />
+              <DetailRow label={t("adm.col.name")} value={viewUser.businessName || viewUser.name} />
+              <DetailRow label={t("adm.col.email")} value={viewUser.email} />
               <DetailRow
-                label="Packages"
+                label={t("adm.col.status")}
+                value={<StatusPill status={viewUser.status ?? "active"} />}
+              />
+              <DetailRow
+                label={t("adm.col.packages")}
                 value={String(packages.filter((pkg) => pkg.managerId === String(viewUser._id)).length)}
               />
               <DetailRow
-                label="Bookings"
+                label={t("adm.col.bookings")}
                 value={String(bookingsByManager.get(String(viewUser._id)) ?? 0)}
               />
               <DetailRow
-                label="Joined"
+                label={t("adm.col.joined")}
                 value={viewUser.createdAt ? formatDate(viewUser.createdAt) : "—"}
               />
             </dl>
@@ -1134,28 +1168,28 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       <div className="space-y-6">
         <Section
           id="customers"
-          title="Customers"
-          description="Registered customer accounts — search, change roles, and view activity."
+          title={t("adm.customers.title")}
+          description={t("adm.customers.desc")}
         >
           <FilterBar>
             <input
               type="search"
               value={customerSearch}
               onChange={(event) => setCustomerSearch(event.target.value)}
-              placeholder="Search by name or email"
-              aria-label="Search customers by name or email"
+              placeholder={t("adm.customers.searchPlaceholder")}
+              aria-label={t("adm.customers.searchAria")}
               className={`${inputClass} sm:max-w-xs`}
             />
             <select
               value={customerRole}
               onChange={(event) => setCustomerRole(event.target.value)}
-              aria-label="Filter by role"
+              aria-label={t("adm.customers.roleAria")}
               className={`${inputClass} sm:max-w-[200px]`}
             >
-              <option value="all">All roles</option>
+              <option value="all">{t("adm.customers.allRoles")}</option>
               {ROLES.map((role) => (
                 <option key={role} value={role}>
-                  {ROLE_LABELS[role]}
+                  {t(`role.${role}`)}
                 </option>
               ))}
             </select>
@@ -1170,25 +1204,28 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               rowKey={(entry) => String(entry._id)}
               minWidth={860}
               emptyIcon={UsersRound}
-              emptyTitle="No customers yet"
-              emptyDescription="Registered customers will appear here."
+              emptyTitle={t("adm.customers.emptyTitle")}
+              emptyDescription={t("adm.customers.emptyDesc")}
             />
           )}
         </Section>
 
         {viewUser && (
-          <ViewDialog title="Customer details" onClose={() => setViewUser(null)}>
+          <ViewDialog title={t("adm.customers.detailsTitle")} onClose={() => setViewUser(null)}>
             <dl>
-              <DetailRow label="Name" value={viewUser.name} />
-              <DetailRow label="Email" value={viewUser.email} />
-              <DetailRow label="Role" value={ROLE_LABELS[viewUser.role]} />
-              <DetailRow label="Status" value={<StatusPill status={viewUser.status ?? "active"} />} />
+              <DetailRow label={t("adm.col.name")} value={viewUser.name} />
+              <DetailRow label={t("adm.col.email")} value={viewUser.email} />
+              <DetailRow label={t("adm.col.role")} value={t(`role.${viewUser.role}`)} />
               <DetailRow
-                label="Bookings"
+                label={t("adm.col.status")}
+                value={<StatusPill status={viewUser.status ?? "active"} />}
+              />
+              <DetailRow
+                label={t("adm.col.bookings")}
                 value={String(bookingsByCustomer.get(String(viewUser._id)) ?? 0)}
               />
               <DetailRow
-                label="Joined"
+                label={t("adm.col.joined")}
                 value={viewUser.createdAt ? formatDate(viewUser.createdAt) : "—"}
               />
             </dl>
@@ -1204,25 +1241,25 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="packages"
-        title="All Packages"
-        description="Every catering package on the platform — hide, view, or remove."
+        title={t("adm.packages.title")}
+        description={t("adm.packages.desc")}
       >
         <FilterBar>
           <input
             type="search"
             value={pkgSearch}
             onChange={(event) => setPkgSearch(event.target.value)}
-            placeholder="Search packages"
-            aria-label="Search packages"
+            placeholder={t("adm.packages.search")}
+            aria-label={t("adm.packages.search")}
             className={`${inputClass} sm:max-w-xs`}
           />
           <select
             value={pkgCategory}
             onChange={(event) => setPkgCategory(event.target.value)}
-            aria-label="Filter by category"
+            aria-label={t("adm.packages.categoryAria")}
             className={`${inputClass} sm:max-w-[220px]`}
           >
-            <option value="all">All categories</option>
+            <option value="all">{t("adm.packages.allCategories")}</option>
             {categories.map((entry) => (
               <option key={entry._id} value={entry.name}>
                 {entry.name}
@@ -1232,12 +1269,12 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
           <select
             value={pkgVisibility}
             onChange={(event) => setPkgVisibility(event.target.value)}
-            aria-label="Filter by visibility"
+            aria-label={t("adm.packages.visibilityAria")}
             className={`${inputClass} sm:max-w-[200px]`}
           >
-            <option value="all">Visibility</option>
-            <option value="active">Active</option>
-            <option value="hidden">Hidden</option>
+            <option value="all">{t("adm.packages.visibilityAll")}</option>
+            <option value="active">{t("adm.pkg.active")}</option>
+            <option value="hidden">{t("adm.pkg.hidden")}</option>
           </select>
         </FilterBar>
 
@@ -1250,8 +1287,8 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             rowKey={(pkg) => String(pkg._id)}
             minWidth={900}
             emptyIcon={Package}
-            emptyTitle="No packages match"
-            emptyDescription="Adjust the filters or wait for managers to publish packages."
+            emptyTitle={t("adm.packages.emptyTitle")}
+            emptyDescription={t("adm.packages.emptyDesc")}
           />
         )}
       </Section>
@@ -1265,8 +1302,8 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       <div className="space-y-6">
         <Section
           id="categories"
-          title="Catering Categories"
-          description="Categories managers can pick when publishing a package."
+          title={t("adm.categories.title")}
+          description={t("adm.categories.desc")}
           action={
             <button
               type="button"
@@ -1276,7 +1313,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               }}
               className={buttonPrimary}
             >
-              Add category
+              {t("adm.categories.add")}
             </button>
           }
         >
@@ -1289,19 +1326,19 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               rowKey={(entry) => entry._id}
               minWidth={760}
               emptyIcon={Layers}
-              emptyTitle="No categories yet"
-              emptyDescription="Built-in categories appear on first load — add your own below."
+              emptyTitle={t("adm.categories.emptyTitle")}
+              emptyDescription={t("adm.categories.emptyDesc")}
             />
           )}
 
           <form
             onSubmit={handleCategorySubmit}
             noValidate
-            className="mt-5 rounded-xl border border-[#eaeaea] p-4 sm:p-5"
+            className="mt-5 rounded-xl border border-line p-4 sm:p-5"
           >
             <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="font-heading text-[17px] font-bold text-[#0a0a0a]">
-                {catForm.id ? "Edit category" : "Add category"}
+              <h2 className="font-heading text-[17px] font-bold text-ink">
+                {catForm.id ? t("adm.categories.editTitle") : t("adm.categories.add")}
               </h2>
               {catForm.id && (
                 <button
@@ -1312,7 +1349,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                   }}
                   className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
                 >
-                  New category
+                  {t("adm.categories.newCategory")}
                 </button>
               )}
             </div>
@@ -1320,14 +1357,14 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="cat-name" className={labelClass}>
-                  Name
+                  {t("adm.col.name")}
                 </label>
                 <input
                   id="cat-name"
                   type="text"
                   value={catForm.name}
                   onChange={(event) => setCatForm({ ...catForm, name: event.target.value })}
-                  placeholder="Anniversary Catering"
+                  placeholder={t("adm.categories.namePlaceholder")}
                   aria-invalid={catErrors.name ? true : undefined}
                   className={`${inputClass} mt-2 ${catErrors.name ? "border-[#dc2626]" : ""}`}
                 />
@@ -1336,7 +1373,7 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
 
               <div>
                 <label htmlFor="cat-icon" className={labelClass}>
-                  Icon or image
+                  {t("adm.categories.iconLabel")}
                 </label>
                 <div className="mt-2 flex items-center gap-2">
                   <input
@@ -1344,14 +1381,14 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                     type="text"
                     value={catForm.icon}
                     onChange={(event) => setCatForm({ ...catForm, icon: event.target.value })}
-                    placeholder="Upload or paste an image URL"
+                    placeholder={t("adm.categories.iconPlaceholder")}
                     className={inputClass}
                   />
                   <label
                     className={`${buttonPrimary} shrink-0 cursor-pointer`}
                     aria-disabled={uploadingIcon}
                   >
-                    {uploadingIcon ? "Uploading…" : "Upload"}
+                    {uploadingIcon ? t("adm.categories.uploading") : t("adm.categories.upload")}
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/gif"
@@ -1370,23 +1407,25 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
 
               <div className="sm:col-span-2">
                 <label htmlFor="cat-description" className={labelClass}>
-                  Description
+                  {t("adm.col.description")}
                 </label>
                 <input
                   id="cat-description"
                   type="text"
                   value={catForm.description}
                   onChange={(event) => setCatForm({ ...catForm, description: event.target.value })}
-                  placeholder="Short description"
+                  placeholder={t("adm.categories.descriptionPlaceholder")}
                   aria-invalid={catErrors.description ? true : undefined}
                   className={`${inputClass} mt-2 ${catErrors.description ? "border-[#dc2626]" : ""}`}
                 />
-                {catErrors.description && <p className={errorClass}>{catErrors.description}</p>}
+                {catErrors.description && (
+                  <p className={errorClass}>{catErrors.description}</p>
+                )}
               </div>
             </div>
 
             <button type="submit" disabled={savingCategory} className={`${buttonPrimary} mt-4`}>
-              {savingCategory ? "Saving…" : "Save category"}
+              {savingCategory ? t("adm.categories.saving") : t("adm.categories.save")}
             </button>
           </form>
         </Section>
@@ -1400,25 +1439,25 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="bookings"
-        title="All Bookings"
-        description="Every booking request across the platform."
+        title={t("adm.bookings.title")}
+        description={t("adm.bookings.desc")}
       >
         <FilterBar>
           <input
             type="search"
             value={bkSearch}
             onChange={(event) => setBkSearch(event.target.value)}
-            placeholder="Search customer"
-            aria-label="Search bookings by customer, package, or id"
+            placeholder={t("adm.bookings.searchPlaceholder")}
+            aria-label={t("adm.bookings.searchAria")}
             className={`${inputClass} sm:max-w-[200px]`}
           />
           <select
             value={bkManager}
             onChange={(event) => setBkManager(event.target.value)}
-            aria-label="Filter by manager"
+            aria-label={t("adm.bookings.managerAria")}
             className={`${inputClass} sm:max-w-[200px]`}
           >
-            <option value="all">Manager</option>
+            <option value="all">{t("adm.col.manager")}</option>
             {managers.map((entry) => (
               <option key={entry._id} value={String(entry._id)}>
                 {entry.businessName || entry.name}
@@ -1429,30 +1468,30 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             type="date"
             value={bkDate}
             onChange={(event) => setBkDate(event.target.value)}
-            aria-label="Filter by event date"
+            aria-label={t("adm.bookings.dateAria")}
             className={`${inputClass} sm:max-w-[190px]`}
           />
           <select
             value={bkPayment}
             onChange={(event) => setBkPayment(event.target.value)}
-            aria-label="Filter by payment status"
+            aria-label={t("adm.bookings.paymentAria")}
             className={`${inputClass} sm:max-w-[210px]`}
           >
-            <option value="all">Payment status</option>
-            <option value="paid">Paid</option>
-            <option value="awaiting">Awaiting Payment</option>
-            <option value="unpaid">Unpaid</option>
+            <option value="all">{t("adm.bookings.paymentAll")}</option>
+            <option value="paid">{t("status.paid")}</option>
+            <option value="awaiting">{t("status.awaiting")}</option>
+            <option value="unpaid">{t("status.unpaid")}</option>
           </select>
           <select
             value={bkStatus}
             onChange={(event) => setBkStatus(event.target.value)}
-            aria-label="Filter by booking status"
+            aria-label={t("adm.bookings.statusAria")}
             className={`${inputClass} sm:max-w-[200px]`}
           >
-            <option value="all">Booking status</option>
+            <option value="all">{t("adm.bookings.statusAll")}</option>
             {BOOKING_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {BOOKING_STATUS_LABELS[status]}
+                {t(`status.${status}`)}
               </option>
             ))}
           </select>
@@ -1467,8 +1506,8 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             rowKey={(booking) => booking._id}
             minWidth={1040}
             emptyIcon={Inbox}
-            emptyTitle="No bookings match"
-            emptyDescription="Adjust the filters — new booking requests appear here as customers submit them."
+            emptyTitle={t("adm.bookings.emptyTitle")}
+            emptyDescription={t("adm.bookings.emptyDesc")}
           />
         )}
       </Section>
@@ -1481,23 +1520,31 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="transactions"
-        title="Transactions"
-        description="Payment records across the platform."
+        title={t("adm.transactions.title")}
+        description={t("adm.transactions.desc")}
       >
         {loading ? (
           skeletonRows
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-              <StatCard label="Total revenue" value={`৳${compactMoney(revenue)}`} icon={Wallet} />
               <StatCard
-                label="Successful"
+                label={t("adm.transactions.totalRevenue")}
+                value={`৳${compactMoney(revenue)}`}
+                icon={Wallet}
+              />
+              <StatCard
+                label={t("adm.transactions.successful")}
                 value={String(paidPayments.length)}
                 icon={Receipt}
               />
-              <StatCard label="Pending" value={String(pendingPayments.length)} icon={TrendingUp} />
               <StatCard
-                label="Failed / Refunded"
+                label={t("adm.transactions.pending")}
+                value={String(pendingPayments.length)}
+                icon={TrendingUp}
+              />
+              <StatCard
+                label={t("adm.transactions.failedRefunded")}
                 value={String(failedPayments.length)}
                 icon={Inbox}
               />
@@ -1510,8 +1557,8 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
                 rowKey={(payment) => payment._id}
                 minWidth={940}
                 emptyIcon={Wallet}
-                emptyTitle="No transactions yet"
-                emptyDescription="Payments for completed events will be listed here."
+                emptyTitle={t("adm.transactions.emptyTitle")}
+                emptyDescription={t("adm.transactions.emptyDesc")}
               />
             </div>
           </>
@@ -1524,20 +1571,36 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
 
   return (
     <div className="space-y-6">
-      <DashboardHeader title="Platform Overview" user={user} />
+      <DashboardHeader title={t("adm.overview.title")} user={user} />
 
       {/* KPI tiles */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {loading ? (
           [0, 1, 2, 3].map((row) => (
-            <Skeleton key={row} className="h-24 rounded-2xl bg-[#e6e6e6]" />
+            <Skeleton key={row} className="h-24 rounded-2xl bg-skeleton" />
           ))
         ) : (
           <>
-            <StatCard label="Customers" value={String(customers.length)} icon={Users} />
-            <StatCard label="Managers" value={String(managers.length)} icon={Crown} />
-            <StatCard label="Bookings" value={String(bookings.length)} icon={Receipt} />
-            <StatCard label="Revenue" value={`৳${compactMoney(revenue)}`} icon={Wallet} />
+            <StatCard
+              label={t("adm.overview.kpiCustomers")}
+              value={String(customers.length)}
+              icon={Users}
+            />
+            <StatCard
+              label={t("adm.overview.kpiManagers")}
+              value={String(managers.length)}
+              icon={Crown}
+            />
+            <StatCard
+              label={t("adm.overview.kpiBookings")}
+              value={String(bookings.length)}
+              icon={Receipt}
+            />
+            <StatCard
+              label={t("adm.overview.kpiRevenue")}
+              value={`৳${compactMoney(revenue)}`}
+              icon={Wallet}
+            />
           </>
         )}
       </div>
@@ -1546,14 +1609,14 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
       <div className="grid gap-6 lg:grid-cols-2">
         <Section
           id="revenue"
-          title="Monthly revenue"
-          description="Payments received over the last six months."
+          title={t("adm.overview.monthlyRevenue")}
+          description={t("adm.overview.monthlyRevenueDesc")}
         >
           {loading ? (
-            <Skeleton className="h-48 w-full rounded-xl bg-[#f0f0f0]" aria-busy="true" />
+            <Skeleton className="h-48 w-full rounded-xl bg-skeleton" aria-busy="true" />
           ) : payments.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-6 text-center font-heading text-[14px] text-[#6b7280]">
-              No payments recorded yet.
+            <p className="rounded-xl border border-dashed p-6 text-center font-heading text-[14px] text-ink-2">
+              {t("adm.overview.noPayments")}
             </p>
           ) : (
             <BarChart data={revenueSeries} />
@@ -1562,13 +1625,13 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
 
         <Section
           id="popular"
-          title="Most popular packages"
-          description="Ranked by booking count."
+          title={t("adm.overview.popular")}
+          description={t("adm.overview.popularDesc")}
         >
           {loading ? (
             <div className="space-y-3" aria-busy="true">
               {[0, 1, 2].map((row) => (
-                <Skeleton key={row} className="h-10 w-full rounded-lg bg-[#f0f0f0]" />
+                <Skeleton key={row} className="h-10 w-full rounded-lg bg-skeleton" />
               ))}
             </div>
           ) : (
@@ -1578,15 +1641,19 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
               rowKey={(row) => row.packageId}
               minWidth={280}
               emptyIcon={TrendingUp}
-              emptyTitle="No bookings yet"
-              emptyDescription="Package rankings appear once bookings come in."
+              emptyTitle={t("adm.overview.popularEmpty")}
+              emptyDescription={t("adm.overview.popularEmptyDesc")}
             />
           )}
         </Section>
       </div>
 
       {/* Managers overview table */}
-      <Section id="managers-overview" title="Managers" description="Manager activity at a glance.">
+      <Section
+        id="managers-overview"
+        title={t("adm.overview.managers")}
+        description={t("adm.overview.managersDesc")}
+      >
         {loading ? (
           skeletonRows
         ) : (
@@ -1596,8 +1663,8 @@ export function AdminDashboard({ user }: { user: UserProfile }) {
             rowKey={(entry) => String(entry._id)}
             minWidth={560}
             emptyIcon={Crown}
-            emptyTitle="No managers yet"
-            emptyDescription="Accounts promoted to Catering Manager will appear here."
+            emptyTitle={t("adm.managers.emptyTitle")}
+            emptyDescription={t("adm.managers.emptyDesc")}
           />
         )}
       </Section>

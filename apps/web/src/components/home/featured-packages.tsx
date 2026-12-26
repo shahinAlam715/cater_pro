@@ -11,6 +11,7 @@ import { Stagger, StaggerItem } from "@/components/anim/stagger";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 /** Featured packages shown on the home page — the API caps the list at 4. */
 const FEATURED_QUERY = "/api/v1/services?featured=true&limit=4";
@@ -21,6 +22,7 @@ type LoadState =
   | { status: "ready"; packages: CateringPackage[] };
 
 export function FeaturedPackages() {
+  const { t } = useLanguage();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -51,7 +53,7 @@ export function FeaturedPackages() {
       href="/packages"
       className="inline-block rounded-lg border border-[#509101] px-6 py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-[#509101] transition-colors hover:bg-[#509101] hover:text-white"
     >
-      View All Catering Packages
+      {t("site.home.feat.viewAll")}
     </Link>
   );
 
@@ -59,15 +61,15 @@ export function FeaturedPackages() {
     <section id="packages" className="pb-12 pt-0">
       <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-12">
         <FadeIn>
-          <h2 className="font-heading text-[26px] font-bold leading-[1.26] text-[#0a0a0a] sm:text-[32px]">
-            Featured Catering Packages
+          <h2 className="font-heading text-[26px] font-bold leading-[1.26] text-ink sm:text-[32px]">
+            {t("site.home.feat.title")}
           </h2>
 
           {state.status === "loading" && (
             <div
               className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4"
               aria-busy="true"
-              aria-label="Loading featured packages"
+              aria-label={t("site.home.feat.loadingAria")}
             >
               {Array.from({ length: 4 }).map((_, index) => (
                 <PackageCardSkeleton key={index} />
@@ -79,8 +81,8 @@ export function FeaturedPackages() {
             <div className="mt-5">
               <EmptyState
                 icon={WifiOff}
-                title="Couldn't load featured packages"
-                description="The server didn't respond. Check that the API is running, then try again."
+                title={t("site.home.feat.errorTitle")}
+                description={t("site.home.feat.errorDesc")}
                 action={
                   <button
                     type="button"
@@ -88,7 +90,7 @@ export function FeaturedPackages() {
                     className="inline-flex items-center gap-2 rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
                   >
                     <RotateCcw className="size-4" aria-hidden="true" />
-                    Try again
+                    {t("site.home.feat.retry")}
                   </button>
                 }
               />
@@ -99,8 +101,8 @@ export function FeaturedPackages() {
             <div className="mt-5">
               <EmptyState
                 icon={ChefHat}
-                title="No featured packages yet"
-                description="Featured catering packages will appear here as soon as they are published."
+                title={t("site.home.feat.emptyTitle")}
+                description={t("site.home.feat.emptyDesc")}
               />
             </div>
           )}

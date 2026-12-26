@@ -22,7 +22,6 @@ import { toast } from "sonner";
 import {
   BookingProgress,
   BookingStatusBadge,
-  BOOKING_STATUS_LABELS,
   PaymentStatusBadge,
 } from "@/components/bookings/booking-status";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -31,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { menuItemImage } from "@/components/packages/menu-images";
 import { shortId } from "@/components/dashboard/dashboard-parts";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 import { cn } from "@/lib/utils";
 
 type DetailsState =
@@ -53,10 +53,10 @@ const formatDateTime = (value: string): string =>
     minute: "2-digit",
   });
 
-const cardClass = "rounded-2xl border border-[#eaeaea] bg-white p-5";
-const cardHeadingClass = "font-heading text-[17px] font-bold text-[#0a0a0a]";
-const labelClass = "font-heading text-[13px] font-medium text-[#666666]";
-const valueClass = "font-heading text-[15px] font-semibold text-[#0a0a0a]";
+const cardClass = "rounded-2xl border border-line bg-surface p-5";
+const cardHeadingClass = "font-heading text-[17px] font-bold text-ink";
+const labelClass = "font-heading text-[13px] font-medium text-ink-2";
+const valueClass = "font-heading text-[15px] font-semibold text-ink";
 
 /** One label/value row used across the info cards. */
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -73,6 +73,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
  * tracker, payment, plus cancel (while pending) and pay (after Completed).
  */
 export function BookingDetails() {
+  const { t } = useLanguage();
   const params = useParams<{ id: string }>();
   const id = params.id;
   const { user } = useAuth();
@@ -140,7 +141,7 @@ export function BookingDetails() {
     window.history.replaceState(null, "", window.location.pathname + window.location.hash);
 
     if (outcome === "cancelled") {
-      toast.info("Payment cancelled — you can pay anytime after the event completes.");
+      toast.info(t("shop.book.pay-cancelled-toast"));
       return;
     }
 
@@ -152,20 +153,20 @@ export function BookingDetails() {
           { sessionId },
         )
         .then((response) => {
-          toast.success("Payment verified — thank you!", {
-            description: `Transaction ${response.data.payment.transactionId} · ৳${money(response.data.payment.amount)}`,
+          toast.success(t("shop.book.pay-verified-toast"), {
+            description: `${t("shop.pay.transaction")} ${response.data.payment.transactionId} · ৳${money(response.data.payment.amount)}`,
           });
         })
         .catch((error: unknown) => {
           toast.error(
             error instanceof ApiError
               ? error.message
-              : "The payment could not be verified. Please contact support.",
+              : t("shop.book.pay-verify-error"),
           );
         })
         .finally(() => setRetryKey((key) => key + 1));
     }
-  }, [id, state]);
+  }, [id, state, t]);
 
   const reload = (): void => {
     setState({ status: "loading" });
@@ -176,12 +177,12 @@ export function BookingDetails() {
     setAction("cancelling");
     try {
       await api.patch(`/api/v1/bookings/${id}/cancel`);
-      toast.success("Booking request cancelled.");
+      toast.success(t("shop.book.cancel-toast"));
       setConfirmingCancel(false);
       reload();
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not cancel the booking. Please try again.",
+        error instanceof ApiError ? error.message : t("shop.book.cancel-error"),
       );
     } finally {
       setAction("idle");
@@ -196,7 +197,7 @@ export function BookingDetails() {
       }>(`/api/v1/bookings/${id}/pay`);
       if (response.data.alreadyPaid || !response.data.url) {
         // Stripe already captured the money (e.g. a redirect was missed).
-        toast.success("This booking has already been paid.");
+        toast.success(t("shop.book.already-paid"));
         reload();
         return;
       }
@@ -204,7 +205,7 @@ export function BookingDetails() {
       window.location.href = response.data.url;
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not start the payment. Please try again.",
+        error instanceof ApiError ? error.message : t("shop.book.pay-error"),
       );
     } finally {
       setAction("idle");
@@ -224,17 +225,17 @@ export function BookingDetails() {
   if (state.status === "loading") {
     return (
       <div className="space-y-6" aria-busy="true">
-        <Skeleton className="h-4 w-40 bg-[#e6e6e6]" />
-        <Skeleton className="h-9 w-72 bg-[#e6e6e6]" />
-        <Skeleton className="h-36 w-full rounded-2xl bg-[#e6e6e6]" />
+        <Skeleton className="h-4 w-40 bg-skeleton" />
+        <Skeleton className="h-9 w-72 bg-skeleton" />
+        <Skeleton className="h-36 w-full rounded-2xl bg-skeleton" />
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
-            <Skeleton className="h-64 w-full rounded-2xl bg-[#e6e6e6]" />
-            <Skeleton className="h-72 w-full rounded-2xl bg-[#e6e6e6]" />
+            <Skeleton className="h-64 w-full rounded-2xl bg-skeleton" />
+            <Skeleton className="h-72 w-full rounded-2xl bg-skeleton" />
           </div>
           <div className="space-y-6">
-            <Skeleton className="h-56 w-full rounded-2xl bg-[#e6e6e6]" />
-            <Skeleton className="h-40 w-full rounded-2xl bg-[#e6e6e6]" />
+            <Skeleton className="h-56 w-full rounded-2xl bg-skeleton" />
+            <Skeleton className="h-40 w-full rounded-2xl bg-skeleton" />
           </div>
         </div>
       </div>
@@ -244,18 +245,18 @@ export function BookingDetails() {
   if (state.status === "notfound") {
     return (
       <div>
-        {backLink("/dashboard", "Dashboard")}
+        {backLink("/dashboard", t("shop.book.dashboard"))}
         <div className="mt-6">
           <EmptyState
             icon={Receipt}
-            title="Booking not found"
-            description="This booking doesn't exist, or it belongs to another account."
+            title={t("shop.book.notfound.title")}
+            description={t("shop.book.notfound.desc")}
             action={
               <Link
                 href="/packages"
                 className="inline-block rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
               >
-                Browse packages
+                {t("shop.book.notfound.browse")}
               </Link>
             }
           />
@@ -267,12 +268,12 @@ export function BookingDetails() {
   if (state.status === "error") {
     return (
       <div>
-        {backLink("/dashboard", "Dashboard")}
+        {backLink("/dashboard", t("shop.book.dashboard"))}
         <div className="mt-6">
           <EmptyState
             icon={WifiOff}
-            title="Couldn't load this booking"
-            description="The server didn't respond. Check that the API is running, then try again."
+            title={t("shop.book.error.title")}
+            description={t("shop.pkg.error.desc")}
             action={
               <button
                 type="button"
@@ -280,7 +281,7 @@ export function BookingDetails() {
                 className="inline-flex items-center gap-2 rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
               >
                 <WifiOff className="size-4" aria-hidden="true" />
-                Try again
+                {t("shop.pkg.retry")}
               </button>
             }
           />
@@ -290,6 +291,7 @@ export function BookingDetails() {
   }
 
   const { booking, package: pkg, manager, payment } = state.detail;
+  const statusLabel = t(`status.${booking.bookingStatus}`);
   // Cancel/pay are customer actions — the API enforces ownership too
   // (`assertOwner`), but the buttons must not render for a manager or
   // admin viewing the booking from their dashboard.
@@ -301,14 +303,16 @@ export function BookingDetails() {
     <div className="space-y-6">
       {/* Header */}
       <div className="space-y-3">
-        {pkg ? backLink(`/packages/${pkg._id}`, "Back to package") : backLink("/packages", "All packages")}
+        {pkg
+          ? backLink(`/packages/${pkg._id}`, t("shop.book.back-to-package"))
+          : backLink("/packages", t("shop.book.all-packages"))}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a] sm:text-[30px]">
-              Booking {shortId(booking._id)}
+            <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-ink sm:text-[30px]">
+              {t("shop.book.title")} {shortId(booking._id)}
             </h1>
-            <p className="mt-1 font-heading text-[13px] text-[#666666]">
-              Booking ID: {booking._id}
+            <p className="mt-1 font-heading text-[13px] text-ink-2">
+              {t("shop.book.booking-id")} {booking._id}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -319,13 +323,13 @@ export function BookingDetails() {
       </div>
 
       {/* Progress tracker */}
-      <section className={cardClass} aria-label="Booking progress">
+      <section className={cardClass} aria-label={t("shop.book.progress-aria")}>
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 className={cardHeadingClass}>Track progress</h2>
-          <span className="font-heading text-[13px] text-[#666666]">
+          <h2 className={cardHeadingClass}>{t("shop.book.track")}</h2>
+          <span className="font-heading text-[13px] text-ink-2">
             {booking.bookingStatus === "completed"
-              ? "Event completed"
-              : `Current: ${BOOKING_STATUS_LABELS[booking.bookingStatus]}`}
+              ? t("shop.book.event-completed")
+              : `${t("shop.book.current")} ${statusLabel}`}
           </span>
         </div>
         <BookingProgress status={booking.bookingStatus} />
@@ -338,13 +342,13 @@ export function BookingDetails() {
           <section className={cardClass}>
             <h2 className={cn(cardHeadingClass, "mb-4 flex items-center gap-2")}>
               <Calendar className="size-5 text-[#509101]" aria-hidden="true" />
-              Event information
+              {t("shop.book.event-info")}
             </h2>
             <div className="space-y-3.5">
-              <InfoRow label="Event type" value={booking.eventType} />
-              <InfoRow label="Event date" value={formatDate(booking.eventDate)} />
+              <InfoRow label={t("shop.book.event-type")} value={booking.eventType} />
+              <InfoRow label={t("shop.book.event-date")} value={formatDate(booking.eventDate)} />
               <InfoRow
-                label="Location"
+                label={t("shop.book.location")}
                 value={
                   <span className="inline-flex items-center gap-1.5 sm:justify-end">
                     <MapPin className="size-4 text-[#509101]" aria-hidden="true" />
@@ -353,21 +357,21 @@ export function BookingDetails() {
                 }
               />
               <InfoRow
-                label="Number of guests"
+                label={t("shop.book.guests-label")}
                 value={
                   <span className="inline-flex items-center gap-1.5 sm:justify-end">
                     <Users className="size-4 text-[#509101]" aria-hidden="true" />
-                    {booking.guestCount} guests
+                    {booking.guestCount} {t("shop.pkg.guests")}
                   </span>
                 }
               />
               <div>
                 <p className={cn(labelClass, "mb-1 flex items-center gap-1.5")}>
                   <NotebookPen className="size-3.5 text-[#509101]" aria-hidden="true" />
-                  Special notes
+                  {t("shop.book.special-notes")}
                 </p>
-                <p className="rounded-lg bg-[#f9f9f9] p-3 font-heading text-[14px] leading-[1.6] text-[#5c5c5c]">
-                  {booking.specialRequirements || "None"}
+                <p className="rounded-lg bg-surface-2 p-3 font-heading text-[14px] leading-[1.6] text-ink-2">
+                  {booking.specialRequirements || t("shop.book.none")}
                 </p>
               </div>
             </div>
@@ -377,7 +381,7 @@ export function BookingDetails() {
           <section className={cardClass}>
             <h2 className={cn(cardHeadingClass, "mb-4 flex items-center gap-2")}>
               <ChefHat className="size-5 text-[#509101]" aria-hidden="true" />
-              Catering package
+              {t("shop.book.package")}
             </h2>
 
             {pkg ? (
@@ -400,22 +404,23 @@ export function BookingDetails() {
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h3 className="font-heading text-[18px] font-bold text-[#0a0a0a]">{pkg.name}</h3>
+                    <h3 className="font-heading text-[18px] font-bold text-ink">{pkg.name}</h3>
                     <span className="rounded-full bg-[#e6eddd] px-2.5 py-0.5 font-heading text-[12px] font-semibold text-[#457f01]">
                       {pkg.category}
                     </span>
                   </div>
-                  <p className="mt-1.5 font-heading text-[14px] leading-[1.5] text-[#666666]">
+                  <p className="mt-1.5 font-heading text-[14px] leading-[1.5] text-ink-2">
                     {pkg.description}
                   </p>
-                  <p className="mt-2 font-heading text-[14px] font-medium text-[#5c5c5c]">
-                    <span className="text-[#509101]">৳{money(pkg.pricePerPerson)}</span> / person ·
-                    min {pkg.minimumGuests} guests
+                  <p className="mt-2 font-heading text-[14px] font-medium text-ink-2">
+                    <span className="text-[#509101]">৳{money(pkg.pricePerPerson)}</span> /{" "}
+                    {t("shop.pkg.person")} · {t("shop.pkg.min")} {pkg.minimumGuests}{" "}
+                    {t("shop.pkg.guests")}
                   </p>
                   {manager && (
-                    <p className="mt-2 font-heading text-[13px] text-[#666666]">
-                      Managed by{" "}
-                      <span className="font-semibold text-[#0a0a0a]">
+                    <p className="mt-2 font-heading text-[13px] text-ink-2">
+                      {t("shop.book.managed-by")}{" "}
+                      <span className="font-semibold text-ink">
                         {manager.businessName ?? manager.name}
                       </span>
                       {manager.address ? ` · ${manager.address}` : ""}
@@ -425,30 +430,30 @@ export function BookingDetails() {
                     href={`/packages/${pkg._id}`}
                     className="mt-3 inline-block rounded-lg border border-[#509101] px-4 py-1.5 font-heading text-[13px] font-semibold text-[#509101] transition-colors hover:bg-[#509101] hover:text-white"
                   >
-                    View package
+                    {t("shop.book.view-package")}
                   </Link>
                 </div>
               </div>
             ) : (
-              <p className="font-heading text-[14px] text-[#666666]">
-                The package for this booking is no longer available.
+              <p className="font-heading text-[14px] text-ink-2">
+                {t("shop.book.package-gone")}
               </p>
             )}
           </section>
 
           {/* Included menu */}
           <section className={cardClass}>
-            <h2 className={cn(cardHeadingClass, "mb-4")}>Included menu</h2>
+            <h2 className={cn(cardHeadingClass, "mb-4")}>{t("shop.pkg.menu.title")}</h2>
             {!pkg || pkg.menuItems.length === 0 ? (
-              <p className="font-heading text-[14px] text-[#666666]">
-                No menu items are listed for this package.
+              <p className="font-heading text-[14px] text-ink-2">
+                {t("shop.book.menu-empty")}
               </p>
             ) : (
               <ul className="grid gap-4 sm:grid-cols-2">
                 {pkg.menuItems.map((item, index) => (
                   <li
                     key={`${item.name}-${index}`}
-                    className="flex gap-3 rounded-xl border border-[#eaeaea] bg-[#f9f9f9] p-3"
+                    className="flex gap-3 rounded-xl border border-line bg-surface-2 p-3"
                   >
                     <div className="relative aspect-square size-16 shrink-0 overflow-hidden rounded-lg bg-[#e6eddd]">
                       <Image
@@ -461,14 +466,14 @@ export function BookingDetails() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-heading text-[14px] font-semibold text-[#0a0a0a]">
+                        <h3 className="font-heading text-[14px] font-semibold text-ink">
                           {item.name}
                         </h3>
                         <span className="rounded-full bg-[#e6eddd] px-2 py-0.5 font-heading text-[11px] font-semibold text-[#457f01]">
                           {item.category}
                         </span>
                       </div>
-                      <p className="mt-1 line-clamp-2 font-heading text-[12px] leading-[1.5] text-[#666666]">
+                      <p className="mt-1 line-clamp-2 font-heading text-[12px] leading-[1.5] text-ink-2">
                         {item.description}
                       </p>
                     </div>
@@ -485,15 +490,18 @@ export function BookingDetails() {
           <section className={cardClass}>
             <h2 className={cn(cardHeadingClass, "mb-4 flex items-center gap-2")}>
               <CreditCard className="size-5 text-[#509101]" aria-hidden="true" />
-              Payment
+              {t("shop.book.payment")}
             </h2>
 
             <div className="space-y-3">
-              <InfoRow label="Price per person" value={`৳${money(booking.pricePerPerson)}`} />
-              <InfoRow label="Guests" value={String(booking.guestCount)} />
-              <div className="flex items-center justify-between border-t border-[#eaeaea] pt-3">
-                <span className="font-heading text-[15px] font-semibold text-[#0a0a0a]">
-                  Total amount
+              <InfoRow
+                label={t("shop.book.price-per-person")}
+                value={`৳${money(booking.pricePerPerson)}`}
+              />
+              <InfoRow label={t("shop.book.guests")} value={String(booking.guestCount)} />
+              <div className="flex items-center justify-between border-t border-line pt-3">
+                <span className="font-heading text-[15px] font-semibold text-ink">
+                  {t("shop.book.total")}
                 </span>
                 <span className="font-heading text-[22px] font-bold text-[#509101]">
                   ৳{money(booking.totalAmount)}
@@ -501,23 +509,26 @@ export function BookingDetails() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className={labelClass}>Payment status</span>
+                <span className={labelClass}>{t("shop.book.payment-status")}</span>
                 <PaymentStatusBadge status={booking.paymentStatus} />
               </div>
 
               {payment && (
-                <div className="space-y-2 rounded-lg bg-[#f9f9f9] p-3">
-                  <InfoRow label="Transaction ID" value={payment.transactionId} />
-                  <InfoRow label="Amount" value={`৳${money(payment.amount)} ${payment.currency}`} />
+                <div className="space-y-2 rounded-lg bg-surface-2 p-3">
+                  <InfoRow label={t("shop.book.transaction-id")} value={payment.transactionId} />
+                  <InfoRow
+                    label={t("shop.book.amount")}
+                    value={`৳${money(payment.amount)} ${payment.currency}`}
+                  />
                   {payment.paidAt && (
-                    <InfoRow label="Paid at" value={formatDateTime(payment.paidAt)} />
+                    <InfoRow label={t("shop.book.paid-at")} value={formatDateTime(payment.paidAt)} />
                   )}
                 </div>
               )}
 
-              <p className="flex items-start gap-2 font-heading text-[13px] leading-[1.5] text-[#666666]">
+              <p className="flex items-start gap-2 font-heading text-[13px] leading-[1.5] text-ink-2">
                 <Info className="mt-0.5 size-4 shrink-0 text-[#509101]" aria-hidden="true" />
-                No advance payment. You pay after the event is completed.
+                {t("shop.book.no-advance")}
               </p>
             </div>
 
@@ -528,17 +539,19 @@ export function BookingDetails() {
                 disabled={action === "paying"}
                 className="mt-4 w-full rounded-lg bg-[#509101] py-3 font-heading text-[15px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {action === "paying" ? "Processing…" : `Pay ৳${money(booking.totalAmount)}`}
+                {action === "paying"
+                  ? t("shop.book.paying")
+                  : `${t("shop.book.pay")} ৳${money(booking.totalAmount)}`}
               </button>
             )}
             {!canPay && booking.paymentStatus === "paid" && (
               <p className="mt-4 rounded-lg bg-[#e6eddd] px-3 py-2 text-center font-heading text-[13px] font-semibold text-[#457f01]">
-                Fully paid — thank you!
+                {t("shop.book.fully-paid")}
               </p>
             )}
             {booking.bookingStatus !== "completed" && booking.paymentStatus !== "paid" && (
-              <p className="mt-4 rounded-lg border border-dashed border-[#e5e7eb] px-3 py-2 text-center font-heading text-[13px] text-[#6b7280]">
-                Payment unlocks when the Catering Manager marks the event as Completed.
+              <p className="mt-4 rounded-lg border border-dashed border-line px-3 py-2 text-center font-heading text-[13px] text-ink-2">
+                {t("shop.book.pay-unlocks")}
               </p>
             )}
           </section>
@@ -546,27 +559,27 @@ export function BookingDetails() {
           {/* Cancel (pending only) */}
           {canCancel && (
             <section className={cardClass}>
-              <h2 className={cn(cardHeadingClass, "mb-2")}>Changed your plans?</h2>
+              <h2 className={cn(cardHeadingClass, "mb-2")}>{t("shop.book.cancel.title")}</h2>
               {!confirmingCancel ? (
                 <>
-                  <p className="mb-3 font-heading text-[13px] leading-[1.5] text-[#666666]">
-                    You can cancel this request while it is still pending.
+                  <p className="mb-3 font-heading text-[13px] leading-[1.5] text-ink-2">
+                    {t("shop.book.cancel.desc")}
                   </p>
                   <button
                     type="button"
                     onClick={() => setConfirmingCancel(true)}
                     className="w-full rounded-lg border border-[#dc2626] py-2.5 font-heading text-[14px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white"
                   >
-                    Cancel booking request
+                    {t("shop.book.cancel.button")}
                   </button>
                 </>
               ) : (
                 <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] p-3">
                   <p className="font-heading text-[14px] font-semibold text-[#b91c1c]">
-                    Cancel this booking request?
+                    {t("shop.book.cancel.confirm")}
                   </p>
-                  <p className="mt-1 font-heading text-[13px] text-[#666666]">
-                    This cannot be undone.
+                  <p className="mt-1 font-heading text-[13px] text-ink-2">
+                    {t("shop.book.cancel.irreversible")}
                   </p>
                   <div className="mt-3 flex gap-2">
                     <button
@@ -575,15 +588,17 @@ export function BookingDetails() {
                       disabled={action === "cancelling"}
                       className="flex-1 rounded-lg bg-[#dc2626] py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#b91c1c] disabled:opacity-60"
                     >
-                      {action === "cancelling" ? "Cancelling…" : "Yes, cancel it"}
+                      {action === "cancelling"
+                        ? t("shop.book.cancel.cancelling")
+                        : t("shop.book.cancel.yes")}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmingCancel(false)}
                       disabled={action === "cancelling"}
-                      className="flex-1 rounded-lg border border-[#e5e7eb] bg-white py-2 font-heading text-[14px] font-semibold text-[#0a0a0a] transition-colors hover:bg-[#f5f5f5] disabled:opacity-60"
+                      className="flex-1 rounded-lg border border-line bg-surface py-2 font-heading text-[14px] font-semibold text-ink transition-colors hover:bg-surface-hover disabled:opacity-60"
                     >
-                      Keep booking
+                      {t("shop.book.cancel.keep")}
                     </button>
                   </div>
                 </div>
@@ -593,15 +608,18 @@ export function BookingDetails() {
 
           {/* Booking summary */}
           <section className={cardClass}>
-            <h2 className={cn(cardHeadingClass, "mb-4")}>Booking summary</h2>
+            <h2 className={cn(cardHeadingClass, "mb-4")}>{t("shop.book.summary")}</h2>
             <div className="space-y-3">
-              <InfoRow label="Status" value={<BookingStatusBadge status={booking.bookingStatus} />} />
               <InfoRow
-                label="Requested"
+                label={t("shop.book.status")}
+                value={<BookingStatusBadge status={booking.bookingStatus} />}
+              />
+              <InfoRow
+                label={t("shop.book.requested")}
                 value={booking.createdAt ? formatDateTime(booking.createdAt) : "—"}
               />
               <InfoRow
-                label="Last updated"
+                label={t("shop.book.updated")}
                 value={booking.updatedAt ? formatDateTime(booking.updatedAt) : "—"}
               />
             </div>

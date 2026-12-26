@@ -8,12 +8,13 @@ import { toast } from "sonner";
 
 import { DataTable, money, Section, type Column } from "@/components/dashboard/dashboard-parts";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 import { zodFieldErrors } from "@/lib/validation";
 
 const inputClass =
-  "h-11 w-full rounded-lg border border-[#eaeaea] bg-white px-3 font-heading text-[15px] text-[#050505] placeholder:text-[#999999] focus:border-[#509101] focus:outline-none disabled:bg-[#f9f9f9] disabled:text-[#999999]";
+  "h-11 w-full rounded-lg border border-line bg-surface px-3 font-heading text-[15px] text-ink placeholder:text-ink-3 focus:border-[#509101] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
 
-const labelClass = "block font-heading text-[14px] font-semibold text-[#0a0a0a]";
+const labelClass = "block font-heading text-[14px] font-semibold text-ink";
 
 const errorClass = "mt-1 font-heading text-[13px] text-[#dc2626]";
 
@@ -62,6 +63,7 @@ interface PackageManagerProps {
  * to `POST|PATCH|DELETE /api/v1/services` (ownership enforced server-side).
  */
 export function PackageManager({ packages, loading, bookingsByPackage, onChanged }: PackageManagerProps) {
+  const { t } = useLanguage();
   const [form, setForm] = useState<FormState | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -146,7 +148,7 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
       const errors = zodFieldErrors(parsed.error);
       setFieldErrors(errors);
       const first = parsed.error.issues[0];
-      toast.error(first ? `${first.path.join(".")}: ${first.message}` : "Please fix the highlighted fields.");
+      toast.error(first ? `${first.path.join(".")}: ${first.message}` : t("mgr.packages.fixFields"));
       return;
     }
     setFieldErrors({});
@@ -168,16 +170,16 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
     try {
       if (form.id) {
         await api.patch<{ data: CateringPackage }>(`/api/v1/services/${form.id}`, body);
-        toast.success("Package updated.");
+        toast.success(t("mgr.packages.updated"));
       } else {
         await api.post<{ data: CateringPackage }>("/api/v1/services", body);
-        toast.success("Package created.");
+        toast.success(t("mgr.packages.created"));
       }
       setForm(null);
       onChanged();
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not save the package. Please try again.",
+        error instanceof ApiError ? error.message : t("mgr.packages.saveFailed"),
       );
     } finally {
       setSaving(false);
@@ -186,16 +188,22 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
 
   async function handleDelete(pkg: CateringPackage) {
     const id = String(pkg._id);
-    if (!window.confirm(`Delete "${pkg.name}"? Existing bookings keep their history.`)) return;
+    if (
+      !window.confirm(
+        `${t("mgr.packages.deleteConfirmBefore")} "${pkg.name}"${t("mgr.packages.deleteConfirmAfter")}`,
+      )
+    ) {
+      return;
+    }
 
     setDeletingId(id);
     try {
       await api.delete<{ data: { id: string } }>(`/api/v1/services/${id}`);
-      toast.success(`"${pkg.name}" deleted.`);
+      toast.success(`"${pkg.name}" ${t("mgr.packages.deleted")}`);
       onChanged();
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not delete the package. Please try again.",
+        error instanceof ApiError ? error.message : t("mgr.packages.deleteFailed"),
       );
     } finally {
       setDeletingId(null);
@@ -207,54 +215,56 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
   const columns: Column<CateringPackage>[] = [
     {
       key: "name",
-      header: "Package",
+      header: t("mgr.col.package"),
       render: (pkg) => (
         <div>
           <p className="font-semibold">{pkg.name}</p>
-          <p className="text-[13px] text-[#666666]">
-            {bookingsByPackage.get(String(pkg._id)) ?? 0} bookings
+          <p className="text-[13px] text-ink-2">
+            {bookingsByPackage.get(String(pkg._id)) ?? 0} {t("mgr.packages.bookingsCount")}
           </p>
         </div>
       ),
     },
-    { key: "category", header: "Category", render: (pkg) => pkg.category },
+    { key: "category", header: t("mgr.packages.category"), render: (pkg) => pkg.category },
     {
       key: "price",
-      header: "Price",
+      header: t("mgr.packages.priceHeader"),
       render: (pkg) => (
-        <span className="font-semibold">৳{money(pkg.pricePerPerson)} / person</span>
+        <span className="font-semibold">
+          ৳{money(pkg.pricePerPerson)} / {t("mgr.packages.perPerson")}
+        </span>
       ),
     },
     {
       key: "min",
-      header: "Min guests",
+      header: t("mgr.packages.minGuestsHeader"),
       className: "text-right",
       render: (pkg) => String(pkg.minimumGuests),
     },
     {
       key: "menu",
-      header: "Menu items",
+      header: t("mgr.packages.menuItems"),
       className: "text-right",
       render: (pkg) => String(pkg.menuItems?.length ?? 0),
     },
     {
       key: "status",
-      header: "Status",
+      header: t("mgr.col.status"),
       render: (pkg) => (
         <span
           className={
             pkg.isAvailable
               ? "inline-flex w-fit items-center rounded-full bg-[#e6eddd] px-3 py-1 font-heading text-[13px] font-semibold text-[#457f01]"
-              : "inline-flex w-fit items-center rounded-full bg-[#f3f4f6] px-3 py-1 font-heading text-[13px] font-semibold text-[#6b7280]"
+              : "inline-flex w-fit items-center rounded-full bg-surface-hover px-3 py-1 font-heading text-[13px] font-semibold text-ink-2"
           }
         >
-          {pkg.isAvailable ? "Active" : "Unavailable"}
+          {pkg.isAvailable ? t("mgr.packages.active") : t("mgr.packages.unavailable")}
         </span>
       ),
     },
     {
       key: "actions",
-      header: "Actions",
+      header: t("mgr.col.actions"),
       className: "text-right",
       render: (pkg) => {
         const isDeleting = deletingId === String(pkg._id);
@@ -263,10 +273,10 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
             <button
               type="button"
               onClick={() => openEdit(pkg)}
-              className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-1.5 font-heading text-[13px] font-semibold text-[#0a0a0a] transition-colors hover:bg-[#f3f4f6]"
+              className="rounded-lg border border-line bg-surface px-3 py-1.5 font-heading text-[13px] font-semibold text-ink transition-colors hover:bg-surface-hover"
             >
               <Pencil className="mr-1 inline size-3.5" aria-hidden="true" />
-              Edit
+              {t("mgr.packages.edit")}
             </button>
             <button
               type="button"
@@ -279,7 +289,7 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
               ) : (
                 <Trash2 className="mr-1 inline size-3.5" aria-hidden="true" />
               )}
-              Delete
+              {t("mgr.packages.delete")}
             </button>
           </div>
         );
@@ -292,8 +302,8 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
   return (
     <Section
       id="packages"
-      title="Manage Packages"
-      description="Packages you publish for customers to browse."
+      title={t("mgr.packages.title")}
+      description={t("mgr.packages.sectionDescription")}
       action={
         <button
           type="button"
@@ -301,14 +311,14 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
           className="inline-flex items-center gap-1.5 rounded-lg bg-[#509101] px-4 py-2 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01]"
         >
           <Plus className="size-4" aria-hidden="true" />
-          Add package
+          {t("mgr.packages.add")}
         </button>
       }
     >
       {loading ? (
         <div className="space-y-3" aria-busy="true">
           {[0, 1].map((row) => (
-            <div key={row} className="h-14 animate-pulse rounded-xl bg-[#f0f0f0]" />
+            <div key={row} className="h-14 animate-pulse rounded-xl bg-skeleton" />
           ))}
         </div>
       ) : (
@@ -317,22 +327,22 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
           rows={packages}
           rowKey={(pkg) => String(pkg._id)}
           minWidth={860}
-          emptyTitle="No packages yet"
-          emptyDescription="Create your first package with the Add package button above."
+          emptyTitle={t("mgr.packages.emptyTitle")}
+          emptyDescription={t("mgr.packages.emptyDescription")}
         />
       )}
 
       {form && (
-        <div className="mt-5 rounded-xl border border-[#eaeaea] p-4 sm:p-5">
+        <div className="mt-5 rounded-xl border border-line p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="font-heading text-[17px] font-bold text-[#0a0a0a]">
-              {form.id ? "Edit package" : "Add / Edit package"}
+            <h2 className="font-heading text-[17px] font-bold text-ink">
+              {form.id ? t("mgr.packages.formTitleEdit") : t("mgr.packages.formTitleCreate")}
             </h2>
             <button
               type="button"
               onClick={() => setForm(null)}
-              aria-label="Close the package form"
-              className="rounded-lg p-1.5 text-[#666666] transition-colors hover:bg-[#f3f4f6] hover:text-[#0a0a0a]"
+              aria-label={t("mgr.packages.closeForm")}
+              className="rounded-lg p-1.5 text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -342,14 +352,14 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="pkg-name" className={labelClass}>
-                  Package name
+                  {t("mgr.packages.name")}
                 </label>
                 <input
                   id="pkg-name"
                   type="text"
                   value={form.name}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  placeholder="Royal Wedding Feast"
+                  placeholder={t("mgr.packages.namePlaceholder")}
                   aria-invalid={fieldErrors.name ? true : undefined}
                   className={`${inputClass} mt-2 ${fieldErrors.name ? "border-[#dc2626]" : ""}`}
                 />
@@ -358,7 +368,7 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
 
               <div>
                 <label htmlFor="pkg-category" className={labelClass}>
-                  Category
+                  {t("mgr.packages.category")}
                 </label>
                 <select
                   id="pkg-category"
@@ -376,7 +386,7 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
 
               <div>
                 <label htmlFor="pkg-price" className={labelClass}>
-                  Price per person
+                  {t("mgr.packages.price")}
                 </label>
                 <input
                   id="pkg-price"
@@ -395,7 +405,7 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
 
               <div>
                 <label htmlFor="pkg-min-guests" className={labelClass}>
-                  Minimum guests
+                  {t("mgr.packages.minGuests")}
                 </label>
                 <input
                   id="pkg-min-guests"
@@ -417,16 +427,16 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
 
             <div>
               <label htmlFor="pkg-description" className={labelClass}>
-                Description
+                {t("mgr.packages.description")}
               </label>
               <textarea
                 id="pkg-description"
                 value={form.description}
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
-                placeholder="Full multi-course wedding buffet"
+                placeholder={t("mgr.packages.descriptionPlaceholder")}
                 rows={3}
                 aria-invalid={fieldErrors.description ? true : undefined}
-                className={`mt-2 w-full rounded-lg border border-[#eaeaea] bg-white px-3 py-2.5 font-heading text-[15px] text-[#050505] placeholder:text-[#999999] focus:border-[#509101] focus:outline-none ${
+                className={`mt-2 w-full rounded-lg border border-line bg-surface px-3 py-2.5 font-heading text-[15px] text-ink placeholder:text-ink-3 focus:border-[#509101] focus:outline-none ${
                   fieldErrors.description ? "border-[#dc2626]" : ""
                 }`}
               />
@@ -435,40 +445,40 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
 
             {/* Menu items */}
             <div>
-              <p className={labelClass}>Menu items</p>
+              <p className={labelClass}>{t("mgr.packages.menuItems")}</p>
               <div className="mt-2 space-y-3">
                 {form.menuItems.length === 0 && (
-                  <p className="rounded-lg border border-dashed p-3 font-heading text-[13px] text-[#666666]">
-                    No menu items yet — add the dishes included in this package.
+                  <p className="rounded-lg border border-dashed p-3 font-heading text-[13px] text-ink-2">
+                    {t("mgr.packages.menuEmpty")}
                   </p>
                 )}
                 {form.menuItems.map((row, index) => (
                   <div
                     key={index}
-                    className="grid gap-3 rounded-lg border border-[#eaeaea] bg-[#f9f9f9] p-3 sm:grid-cols-2 lg:grid-cols-[1fr_180px_1fr_auto]"
+                    className="grid gap-3 rounded-lg border border-line bg-surface-2 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_180px_1fr_auto]"
                   >
                     <div>
                       <label
                         htmlFor={`menu-name-${index}`}
-                        className="font-heading text-[12px] font-semibold text-[#666666]"
+                        className="font-heading text-[12px] font-semibold text-ink-2"
                       >
-                        Item name
+                        {t("mgr.packages.menuName")}
                       </label>
                       <input
                         id={`menu-name-${index}`}
                         type="text"
                         value={row.name}
                         onChange={(event) => updateMenu(index, { name: event.target.value })}
-                        placeholder="Chicken Roast"
+                        placeholder={t("mgr.packages.menuNamePlaceholder")}
                         className={`${inputClass} mt-1 h-10`}
                       />
                     </div>
                     <div>
                       <label
                         htmlFor={`menu-category-${index}`}
-                        className="font-heading text-[12px] font-semibold text-[#666666]"
+                        className="font-heading text-[12px] font-semibold text-ink-2"
                       >
-                        Food category
+                        {t("mgr.packages.menuCategory")}
                       </label>
                       <select
                         id={`menu-category-${index}`}
@@ -486,16 +496,16 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
                     <div>
                       <label
                         htmlFor={`menu-description-${index}`}
-                        className="font-heading text-[12px] font-semibold text-[#666666]"
+                        className="font-heading text-[12px] font-semibold text-ink-2"
                       >
-                        Description
+                        {t("mgr.packages.description")}
                       </label>
                       <input
                         id={`menu-description-${index}`}
                         type="text"
                         value={row.description}
                         onChange={(event) => updateMenu(index, { description: event.target.value })}
-                        placeholder="Slow roasted"
+                        placeholder={t("mgr.packages.menuDescriptionPlaceholder")}
                         className={`${inputClass} mt-1 h-10`}
                       />
                     </div>
@@ -503,9 +513,9 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
                       <div className="min-w-0 flex-1">
                         <label
                           htmlFor={`menu-image-${index}`}
-                          className="font-heading text-[12px] font-semibold text-[#666666]"
+                          className="font-heading text-[12px] font-semibold text-ink-2"
                         >
-                          Image URL (optional)
+                          {t("mgr.packages.menuImage")}
                         </label>
                         <input
                           id={`menu-image-${index}`}
@@ -526,7 +536,7 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
                         }
                         className="mb-1.5 shrink-0 rounded-lg border border-[#dc2626] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white"
                       >
-                        Remove
+                        {t("mgr.packages.remove")}
                       </button>
                     </div>
                   </div>
@@ -536,9 +546,9 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
                   onClick={() =>
                     setForm({ ...form, menuItems: [...form.menuItems, { ...emptyMenuRow }] })
                   }
-                  className="rounded-lg border border-[#e5e7eb] bg-white px-4 py-2 font-heading text-[13px] font-semibold text-[#0a0a0a] transition-colors hover:bg-[#f3f4f6]"
+                  className="rounded-lg border border-line bg-surface px-4 py-2 font-heading text-[13px] font-semibold text-ink transition-colors hover:bg-surface-hover"
                 >
-                  + Add menu item
+                  + {t("mgr.packages.addMenuItem")}
                 </button>
               </div>
             </div>
@@ -549,7 +559,7 @@ export function PackageManager({ packages, loading, bookingsByPackage, onChanged
               className="inline-flex items-center gap-2 rounded-lg bg-[#509101] px-6 py-3 font-heading text-[15px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {saving ? "Saving…" : "Save package"}
+              {saving ? t("mgr.packages.saving") : t("mgr.packages.save")}
             </button>
           </form>
         </div>

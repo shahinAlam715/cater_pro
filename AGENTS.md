@@ -242,11 +242,18 @@ Stripe test keys (backfilled from `apps/web/.env`).
   `/api/health` works, `/api/v1/services` gets an edge 404). Runtime config
   comes from Vercel env vars (`BETTER_AUTH_SECRET`, `MONGODB_USER`/`MONGODB_PASS`,
   `GEMINI_API_KEY`/`GEMINI_AI_MODEL`, `STRIPE_SECRET_KEY`, `NODE_ENV`,
+  `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (Google sign-in — **not set yet**),
   `BETTER_AUTH_URL` (the API's own URL) / `WEB_ORIGIN` (the **web app's**
   URL — it also feeds Better Auth `trustedOrigins`, CORS, and the Stripe
   success/cancel redirects), not from `apps/api/.env`;
   `STRIPE_WEBHOOK_SECRET` is not set,
-  so the Stripe webhook route does not mount on Vercel. Live-verified:
+  so the Stripe webhook route does not mount on Vercel. **Google sign-in on
+  Vercel needs one extra rule**: Better Auth builds the Google `redirect_uri`
+  from `BETTER_AUTH_URL`, so if it stays the API's own URL the round-trip ends
+  on the API host, the session cookie is set there, and the web app (a
+  *different* `*.vercel.app` site) never receives it. Set `BETTER_AUTH_URL` to
+  the **web app's** URL on `cater-server` and register
+  `<web>/api/auth/callback/google` in Google Cloud Console. Live-verified:
   `/api/health` (DB connected), `/api/v1/services`, `/api/auth/jwks`,
   401 envelopes, and a real `sign-in/email`. `apps/api/api/[...path].ts`
   and `apps/api/vercel.json` are restored to their committed form but are
@@ -551,9 +558,25 @@ Stripe test keys (backfilled from `apps/web/.env`).
   land on those pages.
 - Navbar `AuthActions`: loading → fixed-width placeholder, authenticated →
   **Dashboard** pill, guest → Login/Register.
-- Google sign-in is **UI-only**: `src/components/auth/google-sign-in-button.tsx`
-  shows a "coming soon" toast. The real call
-  (`authClient.signIn.social({ provider: "google" })`) and the server-side
-  prerequisites are documented in that file's comment — wire it only when asked.
+- Google sign-in **and** sign-up are **wired** on `/login` and `/register`
+  (`components/auth/google-sign-in-button.tsx` → `authClient.signIn.social({ provider:
+  "google", callbackURL, errorCallbackURL })`; the client's built-in redirect
+  plugin then navigates to Google). The API's `/api/auth/callback/google`
+  creates the account on first use (`role: "customer"` from the field default)
+  or, for an email that already has a password account, **links it and signs
+  in** — `account.accountLinking.requireLocalEmailVerified: false` in
+  `lib/auth.ts` is deliberate, since the app never verifies emails locally and
+  the default would reject every such sign-in with "account not linked".
+  Server side, `socialProviders.google` is registered **only when both**
+  `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` exist (backfilled from
+  `apps/web/.env` by `config/env.ts`, skipped under test) — otherwise the
+  endpoint answers `404 PROVIDER_NOT_FOUND` and the button toasts it.
+  **Every URL sent is absolute, built from `window.location.origin`**: the auth
+  server is on its own origin, so a relative `/dashboard` would resolve against
+  the API after the round-trip. Errors go through `describeOAuthError`
+  (`lib/oauth-errors.ts`) — for the button toast and for the `?error=` query
+  the login/register pages seed their alert from. Google Cloud Console must
+  list `BETTER_AUTH_URL + /api/auth/callback/google` as an authorized redirect
+  URI (local: `http://localhost:4000/api/auth/callback/google`).
 - `apps/web/AGENTS.md` is **auto-generated and re-added by `next dev`**. Keep its
   `BEGIN/END` blocks intact — deleting them just recreates an uncommitted change.

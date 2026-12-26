@@ -5,6 +5,7 @@ import { Ban, Calendar, Check, CheckCheck, Clock } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 /** Human labels for every booking status (single source: shared enum). */
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
@@ -22,7 +23,7 @@ const STATUS_STYLES: Record<BookingStatus, string> = {
   "in-progress": "bg-[#e0e7ff] text-[#4338ca]",
   completed: "bg-[#e6eddd] text-[#457f01]",
   rejected: "bg-[#fee2e2] text-[#b91c1c]",
-  cancelled: "bg-[#f3f4f6] text-[#6b7280]",
+  cancelled: "bg-surface-hover text-ink-2",
 };
 
 const PAYMENT_STYLES: Record<PaymentStatus, string> = {
@@ -36,16 +37,19 @@ const badgeClass =
   "inline-flex w-fit items-center rounded-full px-3 py-1 font-heading text-[13px] font-semibold leading-[1.4]";
 
 export function BookingStatusBadge({ status, className }: { status: BookingStatus; className?: string }) {
+  const { t } = useLanguage();
   return (
     <span className={cn(badgeClass, STATUS_STYLES[status], className)}>
-      {BOOKING_STATUS_LABELS[status]}
+      {t(`status.${status}`)}
     </span>
   );
 }
 
 export function PaymentStatusBadge({ status, className }: { status: PaymentStatus; className?: string }) {
-  const label =
-    status === "paid" ? "Paid" : status === "pending" ? "Unpaid" : status.charAt(0).toUpperCase() + status.slice(1);
+  const { t } = useLanguage();
+  // `pending` shows as "Unpaid" (the customer-facing wording); every other
+  // status maps 1:1 onto the shared `status.*` keys.
+  const label = status === "pending" ? t("status.unpaid") : t(`status.${status}`);
   return <span className={cn(badgeClass, PAYMENT_STYLES[status], className)}>{label}</span>;
 }
 
@@ -65,6 +69,7 @@ const TRACK_STEPS = [
  * grey; `cancelled` / `rejected` show a terminal banner instead.
  */
 export function BookingProgress({ status }: { status: BookingStatus }) {
+  const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
 
   if (status === "cancelled" || status === "rejected") {
@@ -75,26 +80,25 @@ export function BookingProgress({ status }: { status: BookingStatus }) {
         className={cn(
           "flex items-center gap-3 rounded-xl border p-4",
           isCancelled
-            ? "border-[#e5e7eb] bg-[#f9f9f9] text-[#6b7280]"
+            ? "border-line bg-surface-2 text-ink-2"
             : "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]",
         )}
       >
         <Ban className="size-5 shrink-0" aria-hidden="true" />
         <p className="font-heading text-[14px] leading-[1.5]">
-          {isCancelled
-            ? "This booking was cancelled — no payment is due."
-            : "This booking was rejected by the Catering Manager — no payment is due."}
+          {isCancelled ? t("shop.book.cancelled-banner") : t("shop.book.rejected-banner")}
         </p>
       </div>
     );
   }
 
   const currentIndex = TRACK_STEPS.findIndex((step) => step.key === status);
+  const statusLabel = t(`status.${status}`);
 
   return (
     <ol
       className="grid grid-cols-4 gap-1 sm:gap-2"
-      aria-label={`Booking progress: ${BOOKING_STATUS_LABELS[status]}`}
+      aria-label={`${t("shop.book.progress-aria")}: ${statusLabel}`}
     >
       {TRACK_STEPS.map((step, index) => {
         const isDone = index <= currentIndex;
@@ -122,7 +126,7 @@ export function BookingProgress({ status }: { status: BookingStatus }) {
                 }}
                 className={cn(
                   "absolute right-1/2 top-4 hidden h-0.5 w-full origin-left transition-colors duration-300 sm:block",
-                  index <= currentIndex ? "bg-[#509101]" : "bg-[#e5e7eb]",
+                  index <= currentIndex ? "bg-[#509101]" : "bg-track",
                 )}
               />
             )}
@@ -139,8 +143,8 @@ export function BookingProgress({ status }: { status: BookingStatus }) {
                 delay: index * 0.14 + 0.08,
               }}
               className={cn(
-                "relative z-10 flex size-8 items-center justify-center rounded-full border-2 bg-white transition-colors duration-300 sm:size-10",
-                isDone ? "border-[#509101] text-[#509101]" : "border-[#e5e7eb] text-[#9ca3af]",
+                "relative z-10 flex size-8 items-center justify-center rounded-full border-2 bg-surface transition-colors duration-300 sm:size-10",
+                isDone ? "border-[#509101] text-[#509101]" : "border-line text-ink-3",
                 isCurrent && "bg-[#509101] text-white",
               )}
             >
@@ -158,10 +162,10 @@ export function BookingProgress({ status }: { status: BookingStatus }) {
             <span
               className={cn(
                 "mt-2 font-heading text-[10px] font-semibold leading-tight sm:text-[12px]",
-                isDone ? "text-[#0a0a0a]" : "text-[#9ca3af]",
+                isDone ? "text-ink" : "text-ink-3",
               )}
             >
-              {step.label}
+              {t(`status.${step.key}`)}
             </span>
           </li>
         );

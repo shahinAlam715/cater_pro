@@ -4,11 +4,14 @@ import { motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 
+import { useLanguage } from "@/lib/i18n/language-provider";
+
 const HERO_IMAGE =
   "https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1200&q=80";
 
 export function Hero() {
   const reduceMotion = useReducedMotion();
+  const { t } = useLanguage();
 
   const rise = (delay: number) => ({
     initial: { opacity: 0, y: reduceMotion ? 0 : 18 },
@@ -24,34 +27,33 @@ export function Hero() {
             {...rise(0)}
             className="inline-block rounded-full bg-[#509101] px-[18px] py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-white"
           >
-            Get 10% off your first order
+            {t("site.home.hero.badge")}
           </motion.span>
 
           <motion.h1
             {...rise(0.08)}
-            className="mt-5 font-heading text-[34px] font-bold leading-[1.11] text-[#0a0a0a] sm:text-[44px] lg:text-[52px]"
+            className="mt-5 font-heading text-[34px] font-bold leading-[1.11] text-ink sm:text-[44px] lg:text-[52px]"
           >
-            <span className="block text-[#509101]">Premium Catering</span>
-            <span className="block">for every event, in one place</span>
+            <span className="block text-[#509101]">{t("site.home.hero.title1")}</span>
+            <span className="block">{t("site.home.hero.title2")}</span>
           </motion.h1>
 
-          <motion.p {...rise(0.16)} className="mt-3 text-[17px] leading-[1.3] text-[#525252]">
-            Explore verified catering partners, pick a fixed-price package and pay only after
-            the service is delivered.
+          <motion.p {...rise(0.16)} className="mt-3 text-[17px] leading-[1.3] text-ink-2">
+            {t("site.home.hero.sub")}
           </motion.p>
 
           <motion.div {...rise(0.24)} className="mt-[18px] flex flex-wrap gap-1.5">
             <Link
               href="/#packages"
-              className="rounded-[10px] bg-[#050505] px-[18px] py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-white transition-colors hover:bg-[#1f1f1f]"
+              className="rounded-[10px] bg-ink px-[18px] py-2.5 font-heading text-[14px] font-semibold leading-[1.4] text-background transition-colors hover:bg-ink-hover"
             >
-              Explore Catering Services
+              {t("site.home.hero.cta1")}
             </Link>
             <Link
               href="/register"
-              className="rounded-[10px] border border-[#eaeaea] bg-white px-4 py-[9px] font-heading text-[14px] font-semibold leading-[1.4] text-[#050505] transition-colors hover:bg-[#f5f5f5]"
+              className="rounded-[10px] border border-line bg-surface px-4 py-[9px] font-heading text-[14px] font-semibold leading-[1.4] text-ink transition-colors hover:bg-surface-hover"
             >
-              Become a Catering Partner
+              {t("site.home.hero.cta2")}
             </Link>
           </motion.div>
         </div>
@@ -62,7 +64,7 @@ export function Hero() {
         >
           <Image
             src={HERO_IMAGE}
-            alt="Catering buffet laid out with a selection of fresh dishes"
+            alt={t("site.home.hero.imageAlt")}
             fill
             priority
             sizes="(min-width: 1024px) 580px, 100vw"

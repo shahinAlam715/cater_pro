@@ -42,6 +42,7 @@ import { PackageManager } from "@/components/dashboard/package-manager";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 import { cn } from "@/lib/utils";
 
 type ManagerData = {
@@ -52,19 +53,22 @@ type ManagerData = {
 
 /** Status pills on the Confirmed Events view (`Manager Confirmed Events.pdf`). */
 const EVENT_FILTERS = [
-  { status: "confirmed", label: "Confirmed" },
-  { status: "in-progress", label: "In Progress" },
-  { status: "completed", label: "Completed" },
+  { status: "confirmed" },
+  { status: "in-progress" },
+  { status: "completed" },
 ] as const;
 
 type EventFilter = (typeof EVENT_FILTERS)[number]["status"];
 
-/** One-click advance per status (the Update column of the events table). */
+/**
+ * One-click advance per status (the Update column of the events table).
+ * `label` is an `mgr.events.step.*` i18n key, translated at the usage site.
+ */
 const NEXT_STEP: Partial<
   Record<BookingStatus, { next: BookingStatus; label: string }>
 > = {
-  confirmed: { next: "in-progress", label: "In Progress" },
-  "in-progress": { next: "completed", label: "Complete" },
+  confirmed: { next: "in-progress", label: "mgr.events.step.in-progress" },
+  "in-progress": { next: "completed", label: "mgr.events.step.completed" },
 };
 
 const METHOD_LABELS: Record<string, string> = {
@@ -78,7 +82,7 @@ const methodLabel = (method: string): string => METHOD_LABELS[method] ?? method;
 const skeletonRows = (
   <div className="space-y-3" aria-busy="true">
     {[0, 1].map((row) => (
-      <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+      <Skeleton key={row} className="h-14 w-full rounded-xl bg-skeleton" />
     ))}
   </div>
 );
@@ -101,6 +105,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [eventFilter, setEventFilter] = useState<EventFilter>("confirmed");
   const { active } = useDashboardNav();
+  const { t } = useLanguage();
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -142,7 +147,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
       setRetryKey((key) => key + 1);
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not update the booking.",
+        error instanceof ApiError ? error.message : t("mgr.toast.updateFailed"),
       );
     } finally {
       setBusyId(null);
@@ -150,9 +155,17 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   }
 
   const accept = (booking: Booking) =>
-    updateStatus(booking, "confirmed", `Booking ${shortId(booking._id)} accepted.`);
+    updateStatus(
+      booking,
+      "confirmed",
+      `${t("mgr.toast.booking")} ${shortId(booking._id)} ${t("mgr.toast.accepted")}`,
+    );
   const reject = (booking: Booking) =>
-    updateStatus(booking, "rejected", `Booking ${shortId(booking._id)} rejected.`);
+    updateStatus(
+      booking,
+      "rejected",
+      `${t("mgr.toast.booking")} ${shortId(booking._id)} ${t("mgr.toast.rejected")}`,
+    );
 
   const bookings = data?.bookings ?? [];
   const packages = data?.packages ?? [];
@@ -220,7 +233,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
           disabled={isBusy}
           className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
         >
-          Accept
+          {t("mgr.requests.accept")}
         </button>
         <button
           type="button"
@@ -228,7 +241,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
           disabled={isBusy}
           className="rounded-lg border border-[#dc2626] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white disabled:opacity-60"
         >
-          Reject
+          {t("mgr.requests.reject")}
         </button>
       </div>
     );
@@ -240,30 +253,30 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   const overviewRequestColumns: Column<Booking>[] = [
     {
       key: "customer",
-      header: "Customer",
+      header: t("mgr.col.customer"),
       render: (booking) => booking.customerName ?? "—",
     },
     {
       key: "event",
-      header: "Event",
+      header: t("mgr.col.event"),
       render: (booking) => <span className="font-semibold">{booking.eventType}</span>,
     },
-    { key: "date", header: "Date", render: (booking) => formatDate(booking.eventDate) },
+    { key: "date", header: t("mgr.col.date"), render: (booking) => formatDate(booking.eventDate) },
     {
       key: "guests",
-      header: "Guests",
+      header: t("mgr.col.guests"),
       className: "text-right",
       render: (booking) => String(booking.guestCount),
     },
     {
       key: "total",
-      header: "Total",
+      header: t("mgr.col.total"),
       className: "text-right",
       render: (booking) => <span className="font-semibold">৳{money(booking.totalAmount)}</span>,
     },
     {
       key: "action",
-      header: "Action",
+      header: t("mgr.col.action"),
       className: "text-right",
       render: renderAction,
     },
@@ -273,40 +286,40 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   const requestColumns: Column<Booking>[] = [
     {
       key: "customer",
-      header: "Customer",
+      header: t("mgr.col.customer"),
       render: (booking) => booking.customerName ?? "—",
     },
     {
       key: "event",
-      header: "Event",
+      header: t("mgr.col.event"),
       render: (booking) => <span className="font-semibold">{booking.eventType}</span>,
     },
-    { key: "date", header: "Date", render: (booking) => formatDate(booking.eventDate) },
+    { key: "date", header: t("mgr.col.date"), render: (booking) => formatDate(booking.eventDate) },
     {
       key: "location",
-      header: "Location",
+      header: t("mgr.col.location"),
       render: (booking) => booking.eventLocation,
     },
     {
       key: "guests",
-      header: "Guests",
+      header: t("mgr.col.guests"),
       className: "text-right",
       render: (booking) => String(booking.guestCount),
     },
     {
       key: "package",
-      header: "Package",
+      header: t("mgr.col.package"),
       render: (booking) => booking.packageName ?? "—",
     },
     {
       key: "total",
-      header: "Total",
+      header: t("mgr.col.total"),
       className: "text-right",
       render: (booking) => <span className="font-semibold">৳{money(booking.totalAmount)}</span>,
     },
     {
       key: "action",
-      header: "Action",
+      header: t("mgr.col.action"),
       className: "text-right",
       render: renderAction,
     },
@@ -316,43 +329,49 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   const eventColumns: Column<Booking>[] = [
     {
       key: "customer",
-      header: "Customer",
+      header: t("mgr.col.customer"),
       render: (booking) => booking.customerName ?? "—",
     },
-    { key: "date", header: "Date", render: (booking) => formatDate(booking.eventDate) },
-    { key: "location", header: "Location", render: (booking) => booking.eventLocation },
+    { key: "date", header: t("mgr.col.date"), render: (booking) => formatDate(booking.eventDate) },
+    {
+      key: "location",
+      header: t("mgr.col.location"),
+      render: (booking) => booking.eventLocation,
+    },
     {
       key: "guests",
-      header: "Guests",
+      header: t("mgr.col.guests"),
       className: "text-right",
       render: (booking) => String(booking.guestCount),
     },
     {
       key: "package",
-      header: "Package",
+      header: t("mgr.col.package"),
       render: (booking) => booking.packageName ?? "—",
     },
     {
       key: "total",
-      header: "Total",
+      header: t("mgr.col.total"),
       className: "text-right",
       render: (booking) => <span className="font-semibold">৳{money(booking.totalAmount)}</span>,
     },
     {
       key: "progress",
-      header: "Progress",
+      header: t("mgr.col.progress"),
       render: (booking) => <BookingStatusBadge status={booking.bookingStatus} />,
     },
     {
       key: "update",
-      header: "Update",
+      header: t("mgr.col.update"),
       className: "text-right",
       render: (booking) => {
         const step = NEXT_STEP[booking.bookingStatus];
         if (!step) {
           // Completed — nothing left for the manager to advance.
           return (
-            <span className="font-heading text-[13px] font-semibold text-[#666666]">Done</span>
+            <span className="font-heading text-[13px] font-semibold text-ink-2">
+              {t("mgr.events.done")}
+            </span>
           );
         }
         const isBusy = busyId === booking._id;
@@ -363,13 +382,13 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
               void updateStatus(
                 booking,
                 step.next,
-                `Booking ${shortId(booking._id)} → ${step.label}.`,
+                `${t("mgr.toast.booking")} ${shortId(booking._id)} → ${t(step.label)}.`,
               )
             }
             disabled={isBusy}
             className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
           >
-            {step.label}
+            {t(step.label)}
           </button>
         );
       },
@@ -380,12 +399,12 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   const paymentColumns: Column<PaymentRow>[] = [
     {
       key: "customer",
-      header: "Customer",
+      header: t("mgr.col.customer"),
       render: (row) => row.customerName,
     },
     {
       key: "amount",
-      header: "Amount",
+      header: t("mgr.col.amount"),
       className: "text-right",
       render: (row) => (
         <span className="font-semibold">
@@ -395,12 +414,12 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
     },
     {
       key: "method",
-      header: "Method",
+      header: t("mgr.col.method"),
       render: (row) => (row.kind === "payment" ? methodLabel(row.payment.paymentMethod) : "—"),
     },
     {
       key: "transaction",
-      header: "Transaction",
+      header: t("mgr.col.transaction"),
       render: (row) =>
         row.kind === "payment" ? (
           <span className="font-semibold">{row.payment.transactionId}</span>
@@ -410,28 +429,28 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
     },
     {
       key: "status",
-      header: "Status",
+      header: t("mgr.col.status"),
       render: (row) =>
         row.kind === "payment" ? (
           <PaymentStatusBadge status={row.payment.paymentStatus} />
         ) : (
           <span className="inline-flex w-fit items-center rounded-full bg-[#fef3c7] px-3 py-1 font-heading text-[13px] font-semibold text-[#92400e]">
-            Awaiting Payment
+            {t("status.awaiting")}
           </span>
         ),
     },
     {
       key: "view",
-      header: "View",
+      header: t("mgr.col.view"),
       className: "text-right",
       render: (row) => (
         <Link
           href={`/dashboard/customer/bookings/${
             row.kind === "payment" ? row.payment.bookingId : row.booking._id
           }`}
-          className="inline-block rounded-lg border border-[#e5e7eb] bg-white px-3 py-1.5 font-heading text-[13px] font-semibold text-[#0a0a0a] transition-colors hover:bg-[#f3f4f6]"
+          className="inline-block rounded-lg border border-line bg-surface px-3 py-1.5 font-heading text-[13px] font-semibold text-ink transition-colors hover:bg-surface-hover"
         >
-          View
+          {t("mgr.col.view")}
         </Link>
       ),
     },
@@ -450,11 +469,11 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
   if (failed) {
     return (
       <div className="space-y-6">
-        <DashboardHeader title="Manager Overview" user={user} />
+        <DashboardHeader title={t("mgr.overview.title")} user={user} />
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed p-6">
-          <p className="flex items-center gap-2 font-heading text-[14px] text-[#6b7280]">
+          <p className="flex items-center gap-2 font-heading text-[14px] text-ink-2">
             <WifiOff className="size-4" aria-hidden="true" />
-            Couldn&apos;t load your dashboard data.
+            {t("mgr.error.load")}
           </p>
           <button
             type="button"
@@ -464,7 +483,7 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
             }}
             className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
           >
-            Try again
+            {t("mgr.error.retry")}
           </button>
         </div>
       </div>
@@ -477,12 +496,12 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="requests"
-        title="Booking requests"
-        description="Incoming requests for your packages — accept or reject them."
+        title={t("mgr.requests.title")}
+        description={t("mgr.requests.description")}
         action={
           pending.length > 0 ? (
             <span className="rounded-full bg-[#fef3c7] px-3 py-1 font-heading text-[12px] font-semibold text-[#92400e]">
-              {pending.length} pending
+              {pending.length} {t("mgr.requests.pendingCount")}
             </span>
           ) : undefined
         }
@@ -497,11 +516,11 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
               rowKey={(booking) => booking._id}
               minWidth={960}
               emptyIcon={Inbox}
-              emptyTitle="No pending requests"
-              emptyDescription="New booking requests for your packages will appear here."
+              emptyTitle={t("mgr.requests.emptyTitle")}
+              emptyDescription={t("mgr.requests.emptyDescription")}
             />
-            <p className="mt-3 font-heading text-[13px] text-[#666666]">
-              Package price is fixed. Managers cannot change it or negotiate.
+            <p className="mt-3 font-heading text-[13px] text-ink-2">
+              {t("mgr.requests.priceNote")}
             </p>
           </>
         )}
@@ -517,8 +536,8 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="events"
-        title="Confirmed Events"
-        description="Advance each accepted event from Confirmed to Completed."
+        title={t("mgr.events.title")}
+        description={t("mgr.events.description")}
       >
         {/* Status filter pills */}
         <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -532,10 +551,10 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
                 "rounded-lg px-4 py-2.5 font-heading text-[14px] font-semibold transition-colors",
                 eventFilter === filter.status
                   ? "bg-[#509101] text-white"
-                  : "bg-[#f3f4f6] text-[#5c5c5c] hover:bg-[#e5e7eb] hover:text-[#0a0a0a]",
+                  : "bg-surface-hover text-ink-2 hover:bg-track hover:text-ink",
               )}
             >
-              {filter.label}
+              {t(`status.${filter.status}`)}
             </button>
           ))}
         </div>
@@ -550,11 +569,11 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
               rowKey={(booking) => booking._id}
               minWidth={960}
               emptyIcon={BadgeCheck}
-              emptyTitle={`No ${EVENT_FILTERS.find((f) => f.status === eventFilter)?.label.toLowerCase()} events`}
-              emptyDescription="Events move here as you advance their progress."
+              emptyTitle={t(`mgr.events.empty.${eventFilter}`)}
+              emptyDescription={t("mgr.events.emptyDescription")}
             />
-            <p className="mt-3 font-heading text-[13px] text-[#666666]">
-              Marking Completed lets the customer pay. Managers cannot mark Paid.
+            <p className="mt-3 font-heading text-[13px] text-ink-2">
+              {t("mgr.events.payNote")}
             </p>
           </>
         )}
@@ -581,8 +600,8 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="payments"
-        title="Payments & Revenue"
-        description="Payments received for your events, plus events awaiting payment."
+        title={t("mgr.payments.title")}
+        description={t("mgr.payments.description")}
       >
         {loading ? (
           skeletonRows
@@ -590,22 +609,22 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
           <>
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               <StatCard
-                label="Revenue received"
+                label={t("mgr.payments.revenueReceived")}
                 value={`৳${money(revenue)}`}
                 icon={Wallet}
               />
               <StatCard
-                label="Successful transactions"
+                label={t("mgr.payments.successful")}
                 value={String(paidPayments.length)}
                 icon={Receipt}
               />
               <StatCard
-                label="Awaiting payment"
+                label={t("mgr.payments.awaiting")}
                 value={String(awaitingPayment.length)}
                 icon={Clock}
               />
               <StatCard
-                label="Pending amount"
+                label={t("mgr.payments.pendingAmount")}
                 value={`৳${money(pendingAmount)}`}
                 icon={CreditCard}
               />
@@ -618,8 +637,8 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
                 rowKey={(row) => row.key}
                 minWidth={820}
                 emptyIcon={Wallet}
-                emptyTitle="No payments yet"
-                emptyDescription="Payments for your completed events will be listed here."
+                emptyTitle={t("mgr.payments.emptyTitle")}
+                emptyDescription={t("mgr.payments.emptyDescription")}
               />
             </div>
           </>
@@ -632,28 +651,36 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
 
   return (
     <div className="space-y-6">
-      <DashboardHeader title="Manager Overview" user={user} />
+      <DashboardHeader title={t("mgr.overview.title")} user={user} />
 
       {/* KPI tiles */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {loading ? (
           [0, 1, 2, 3].map((row) => (
-            <Skeleton key={row} className="h-24 rounded-2xl bg-[#e6e6e6]" />
+            <Skeleton key={row} className="h-24 rounded-2xl bg-skeleton" />
           ))
         ) : (
           <>
-            <StatCard label="Packages" value={String(packages.length)} icon={Package} />
             <StatCard
-              label="Booking Requests"
+              label={t("mgr.overview.packages")}
+              value={String(packages.length)}
+              icon={Package}
+            />
+            <StatCard
+              label={t("mgr.overview.bookingRequests")}
               value={String(pending.length)}
               icon={Inbox}
             />
             <StatCard
-              label="Completed Events"
+              label={t("mgr.overview.completedEvents")}
               value={String(completed.length)}
               icon={CalendarCheck}
             />
-            <StatCard label="Total Revenue" value={`৳${money(revenue)}`} icon={Wallet} />
+            <StatCard
+              label={t("mgr.overview.totalRevenue")}
+              value={`৳${money(revenue)}`}
+              icon={Wallet}
+            />
           </>
         )}
       </div>
@@ -661,15 +688,14 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
       {/* Monthly revenue */}
       <Section
         id="revenue"
-        title="Monthly revenue"
-        description="Payments received over the last six months."
+        title={t("mgr.revenue.title")}
+        description={t("mgr.revenue.description")}
       >
         {loading ? (
-          <Skeleton className="h-48 w-full rounded-xl bg-[#f0f0f0]" aria-busy="true" />
+          <Skeleton className="h-48 w-full rounded-xl bg-skeleton" aria-busy="true" />
         ) : payments.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-6 text-center font-heading text-[14px] text-[#6b7280]">
-            No payments yet — revenue appears here once customers pay for completed
-            events.
+          <p className="rounded-xl border border-dashed p-6 text-center font-heading text-[14px] text-ink-2">
+            {t("mgr.revenue.empty")}
           </p>
         ) : (
           <BarChart data={revenueSeries} />
@@ -679,12 +705,12 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
       {/* Booking requests — Accept/Reject right on the overview */}
       <Section
         id="recent-requests"
-        title="Booking requests"
-        description="The latest requests for your packages — accept or reject them here."
+        title={t("mgr.requests.title")}
+        description={t("mgr.requests.descriptionOverview")}
         action={
           pending.length > 0 ? (
             <span className="rounded-full bg-[#fef3c7] px-3 py-1 font-heading text-[12px] font-semibold text-[#92400e]">
-              {pending.length} pending
+              {pending.length} {t("mgr.requests.pendingCount")}
             </span>
           ) : undefined
         }
@@ -698,8 +724,8 @@ export function ManagerDashboard({ user }: { user: UserProfile }) {
             rowKey={(booking) => booking._id}
             minWidth={760}
             emptyIcon={Inbox}
-            emptyTitle="No pending requests"
-            emptyDescription="New booking requests for your packages will appear here."
+            emptyTitle={t("mgr.requests.emptyTitle")}
+            emptyDescription={t("mgr.requests.emptyDescription")}
           />
         )}
       </Section>

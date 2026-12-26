@@ -22,10 +22,11 @@ import { z } from "zod";
 const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 loadDotenv({ path: path.join(apiRoot, ".env"), quiet: true });
 
-// Stripe secrets live in apps/web/.env (the web app reads the publishable key
-// from there). Backfill the API-side keys from the same file so one key pair
-// drives both apps — apps/api/.env can still override them. Skipped under the
-// test env so the test suite never sees a real gateway key.
+// Stripe secrets and the Google OAuth client pair live in apps/web/.env (the
+// web app reads the publishable key from there). Backfill the API-side values
+// from the same file so one copy of each secret drives both apps — apps/api/.env
+// can still override them. Skipped under the test env so the test suite never
+// sees a real gateway key or OAuth credential.
 if (process.env.NODE_ENV !== "test") {
   const webEnvPath = path.join(apiRoot, "../web/.env");
   if (existsSync(webEnvPath)) {
@@ -35,6 +36,15 @@ if (process.env.NODE_ENV !== "test") {
     }
     if (!process.env.STRIPE_WEBHOOK_SECRET && webEnv.STRIPE_WEBHOOK_SECRET) {
       process.env.STRIPE_WEBHOOK_SECRET = webEnv.STRIPE_WEBHOOK_SECRET;
+    }
+    // Google OAuth ("Continue with Google"). Better Auth's Google provider runs
+    // on THIS server, so the pair is read here even though it sits in
+    // apps/web/.env.
+    if (!process.env.GOOGLE_CLIENT_ID && webEnv.GOOGLE_CLIENT_ID) {
+      process.env.GOOGLE_CLIENT_ID = webEnv.GOOGLE_CLIENT_ID;
+    }
+    if (!process.env.GOOGLE_CLIENT_SECRET && webEnv.GOOGLE_CLIENT_SECRET) {
+      process.env.GOOGLE_CLIENT_SECRET = webEnv.GOOGLE_CLIENT_SECRET;
     }
   }
 }
@@ -54,6 +64,14 @@ const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   /** Webhook signing secret — when set, `POST /api/webhooks/stripe` is mounted (raw body). */
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  /**
+   * Google OAuth client pair (Better Auth `socialProviders.google`). Optional:
+   * without BOTH values the provider is simply not registered and
+   * `POST /api/auth/sign-in/social` answers `404 PROVIDER_NOT_FOUND`.
+   * `config/env.ts` backfills them from apps/web/.env (skipped under test).
+   */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

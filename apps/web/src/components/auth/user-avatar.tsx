@@ -17,7 +17,7 @@ interface UserAvatarProps {
  */
 export function UserAvatar({ image, name, size = "default" }: UserAvatarProps) {
   return (
-    <Avatar size={size} className="border border-[#e5e7eb] bg-[#f3f4f6]">
+    <Avatar size={size} className="border border-line bg-surface-hover">
       {image ? <AvatarImage src={image} alt={name} /> : null}
       <AvatarFallback className="bg-[#e6eddd] text-[#457f01]">
         <UserRound className={size === "lg" ? "size-5" : "size-4"} aria-hidden="true" />

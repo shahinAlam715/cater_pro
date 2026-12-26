@@ -38,6 +38,7 @@ import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 type CustomerData = {
   bookings: Booking[];
@@ -57,6 +58,7 @@ const EXPLORE_LIMIT = 6;
  * silently so a manager's status change shows up without a manual refresh.
  */
 export function CustomerDashboard({ user }: { user: UserProfile }) {
+  const { t } = useLanguage();
   const [data, setData] = useState<CustomerData | null>(null);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -115,11 +117,11 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     setBusyId(booking._id);
     try {
       await api.patch(`/api/v1/bookings/${booking._id}/cancel`);
-      toast.success("Booking request cancelled.");
+      toast.success(t("dash.customer.cancelToast"));
       setRetryKey((key) => key + 1);
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not cancel the booking.",
+        error instanceof ApiError ? error.message : t("dash.customer.cancelError"),
       );
     } finally {
       setBusyId(null);
@@ -141,14 +143,14 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
       }>(`/api/v1/bookings/${booking._id}/pay`);
       if (response.data.alreadyPaid || !response.data.url) {
         // Stripe already captured the money (e.g. a redirect was missed).
-        toast.success("This booking has already been paid.");
+        toast.success(t("dash.customer.alreadyPaid"));
         setRetryKey((key) => key + 1);
         return;
       }
       window.location.href = response.data.url;
     } catch (error) {
       toast.error(
-        error instanceof ApiError ? error.message : "Could not start the payment.",
+        error instanceof ApiError ? error.message : t("dash.customer.payError"),
       );
     } finally {
       setBusyId(null);
@@ -164,30 +166,30 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
   const columns: Column<Booking>[] = [
     {
       key: "id",
-      header: "ID",
+      header: t("dash.col.id"),
       render: (booking) => (
         <span className="font-semibold">{shortId(booking._id)}</span>
       ),
     },
     {
       key: "package",
-      header: "Package",
-      render: (booking) => booking.packageName ?? "Catering package",
+      header: t("dash.col.package"),
+      render: (booking) => booking.packageName ?? t("dash.customer.packageFallback"),
     },
     {
       key: "date",
-      header: "Date",
+      header: t("dash.col.date"),
       render: (booking) => formatDate(booking.eventDate),
     },
     {
       key: "guests",
-      header: "Guests",
+      header: t("dash.col.guests"),
       className: "text-right",
       render: (booking) => String(booking.guestCount),
     },
     {
       key: "total",
-      header: "Total",
+      header: t("dash.col.total"),
       className: "text-right",
       render: (booking) => (
         <span className="font-semibold">৳{money(booking.totalAmount)}</span>
@@ -195,17 +197,17 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     },
     {
       key: "payment",
-      header: "Payment",
+      header: t("dash.col.payment"),
       render: (booking) => <PaymentStatusBadge status={booking.paymentStatus} />,
     },
     {
       key: "status",
-      header: "Status",
+      header: t("dash.col.status"),
       render: (booking) => <BookingStatusBadge status={booking.bookingStatus} />,
     },
     {
       key: "action",
-      header: "Action",
+      header: t("dash.col.action"),
       className: "text-right",
       render: (booking) => {
         const isBusy = busyId === booking._id;
@@ -221,7 +223,7 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
                 disabled={isBusy}
                 className="rounded-lg bg-[#509101] px-3 py-1.5 font-heading text-[13px] font-semibold text-white transition-colors hover:bg-[#457f01] disabled:opacity-60"
               >
-                {isBusy ? "Processing…" : "Pay Now"}
+                {isBusy ? t("dash.customer.processing") : t("dash.customer.payNow")}
               </button>
             )}
             {canCancel && (
@@ -231,14 +233,14 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
                 disabled={isBusy}
                 className="rounded-lg border border-[#dc2626] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#dc2626] transition-colors hover:bg-[#dc2626] hover:text-white disabled:opacity-60"
               >
-                {isBusy ? "Cancelling…" : "Cancel"}
+                {isBusy ? t("dash.customer.cancelling") : t("dash.customer.cancel")}
               </button>
             )}
             <Link
               href={`/dashboard/customer/bookings/${booking._id}`}
-              className="rounded-lg border border-[#e5e7eb] px-3 py-1.5 font-heading text-[13px] font-semibold text-[#0a0a0a] transition-colors hover:border-[#509101] hover:text-[#509101]"
+              className="rounded-lg border border-line px-3 py-1.5 font-heading text-[13px] font-semibold text-ink transition-colors hover:border-[#509101] hover:text-[#509101]"
             >
-              View
+              {t("dash.customer.view")}
             </Link>
           </div>
         );
@@ -253,21 +255,21 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
   const paymentColumns: Column<PaymentRecord>[] = [
     {
       key: "transaction",
-      header: "Transaction",
+      header: t("dash.pay.transaction"),
       render: (payment) => (
-        <span className="font-mono text-[12px] text-[#6b7280]">{payment.transactionId}</span>
+        <span className="font-mono text-[12px] text-ink-2">{payment.transactionId}</span>
       ),
     },
     {
       key: "booking",
-      header: "Booking",
+      header: t("dash.pay.booking"),
       render: (payment) => (
         <span className="font-semibold">{shortId(payment.bookingId)}</span>
       ),
     },
     {
       key: "amount",
-      header: "Amount",
+      header: t("dash.pay.amount"),
       className: "text-right",
       render: (payment) => (
         <span className="font-semibold">৳{money(payment.amount)}</span>
@@ -275,17 +277,17 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     },
     {
       key: "method",
-      header: "Method",
+      header: t("dash.pay.method"),
       render: (payment) => <span className="capitalize">{payment.paymentMethod}</span>,
     },
     {
       key: "status",
-      header: "Status",
+      header: t("dash.col.status"),
       render: (payment) => <PaymentStatusBadge status={payment.paymentStatus} />,
     },
     {
       key: "date",
-      header: "Paid at",
+      header: t("dash.pay.paidAt"),
       render: (payment) => {
         const at = payment.paidAt ?? payment.createdAt;
         return at ? formatDate(at) : "—";
@@ -302,11 +304,11 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
   if (failed) {
     return (
       <div className="space-y-6">
-        <DashboardHeader title="Dashboard Overview" user={user} />
+        <DashboardHeader title={t("dash.customer.overviewTitle")} user={user} />
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed p-6">
-          <p className="flex items-center gap-2 font-heading text-[14px] text-[#6b7280]">
+          <p className="flex items-center gap-2 font-heading text-[14px] text-ink-2">
             <WifiOff className="size-4" aria-hidden="true" />
-            Couldn&apos;t load your dashboard.
+            {t("dash.customer.loadFailed")}
           </p>
           <button
             type="button"
@@ -316,7 +318,7 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
             }}
             className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
           >
-            Try again
+            {t("dash.customer.tryAgain")}
           </button>
         </div>
       </div>
@@ -329,14 +331,14 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="explore"
-        title="Explore Packages"
-        description="Browse catering packages and book your next event."
+        title={t("dash.customer.exploreTitle")}
+        description={t("dash.customer.exploreDesc")}
         action={
           <Link
             href="/packages"
             className="font-heading text-[13px] font-semibold text-[#509101] underline-offset-4 hover:underline"
           >
-            View all packages
+            {t("dash.customer.viewAllPackages")}
           </Link>
         }
       >
@@ -363,13 +365,13 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
     return (
       <Section
         id="mybookings"
-        title="My Bookings"
-        description="Every booking request you have sent to catering managers."
+        title={t("dash.customer.myBookingsTitle")}
+        description={t("dash.customer.myBookingsDesc")}
       >
         {loading ? (
           <div className="space-y-3" aria-busy="true">
             {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-skeleton" />
             ))}
           </div>
         ) : (
@@ -378,8 +380,8 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
             rows={rows}
             rowKey={(booking) => booking._id}
             minWidth={880}
-            emptyTitle="No bookings yet"
-            emptyDescription="Booking requests you send to catering managers will appear here."
+            emptyTitle={t("dash.customer.noBookings")}
+            emptyDescription={t("dash.customer.noBookingsDesc")}
           />
         )}
       </Section>
@@ -390,28 +392,28 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
 
   return (
     <div className="space-y-6">
-      <DashboardHeader title="Dashboard Overview" user={user} />
+      <DashboardHeader title={t("dash.customer.overviewTitle")} user={user} />
 
       {/* KPI tiles */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {loading ? (
           [0, 1, 2, 3].map((row) => (
-            <Skeleton key={row} className="h-24 rounded-2xl bg-[#e6e6e6]" />
+            <Skeleton key={row} className="h-24 rounded-2xl bg-skeleton" />
           ))
         ) : (
           <>
             <StatCard
-              label="Total Bookings"
+              label={t("dash.customer.kpiTotalBookings")}
               value={String(rows.length)}
               icon={ClipboardList}
             />
             <StatCard
-              label="Pending"
+              label={t("status.pending")}
               value={String(rows.filter((b) => b.bookingStatus === "pending").length)}
               icon={Clock}
             />
             <StatCard
-              label="Confirmed"
+              label={t("status.confirmed")}
               value={String(
                 rows.filter(
                   (b) =>
@@ -421,7 +423,7 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
               )}
               icon={ListChecks}
             />
-            <StatCard label="Total Paid" value={`৳${money(paidTotal)}`} icon={Wallet} />
+            <StatCard label={t("dash.customer.kpiTotalPaid")} value={`৳${money(paidTotal)}`} icon={Wallet} />
           </>
         )}
       </div>
@@ -429,13 +431,13 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
       {/* Payment history — every verified transaction */}
       <Section
         id="payments"
-        title="Payment History"
-        description="Every completed payment for your bookings."
+        title={t("dash.customer.paymentsTitle")}
+        description={t("dash.customer.paymentsDesc")}
       >
         {loading ? (
           <div className="space-y-3" aria-busy="true">
             {[0, 1, 2].map((row) => (
-              <Skeleton key={row} className="h-14 w-full rounded-xl bg-[#f0f0f0]" />
+              <Skeleton key={row} className="h-14 w-full rounded-xl bg-skeleton" />
             ))}
           </div>
         ) : (
@@ -444,8 +446,8 @@ export function CustomerDashboard({ user }: { user: UserProfile }) {
             rows={paymentRows}
             rowKey={(payment) => payment._id}
             minWidth={760}
-            emptyTitle="No payments yet"
-            emptyDescription="Payments appear here after the event is completed and you pay."
+            emptyTitle={t("dash.customer.noPayments")}
+            emptyDescription={t("dash.customer.noPaymentsDesc")}
           />
         )}
       </Section>

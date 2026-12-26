@@ -95,6 +95,33 @@ function createAuthInstance() {
       minPasswordLength: 8,
       maxPasswordLength: 128,
     },
+    // Google OAuth — powers "Continue with Google" on /login and /register.
+    // The pair is optional on purpose: without BOTH values no provider is
+    // registered, so the app still boots (and the test suite stays green) and
+    // POST /api/auth/sign-in/social just answers 404 PROVIDER_NOT_FOUND.
+    // `config/env.ts` backfills the values from apps/api/.env or apps/web/.env.
+    ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+      ? {
+          socialProviders: {
+            google: {
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          },
+        }
+      : {}),
+    account: {
+      accountLinking: {
+        // This app never sends verification emails, so every password account
+        // has emailVerified: false (only `npm run seed` marks its accounts
+        // verified). Better Auth's default (requireLocalEmailVerified: true)
+        // would therefore reject every Google sign-in whose email already has
+        // a password account with "account not linked". Google verifies the
+        // address itself, so implicit linking on its verified email is safe
+        // here and is what users expect from "Continue with Google".
+        requireLocalEmailVerified: false,
+      },
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 7, // 7 days
       updateAge: 60 * 60 * 24, // refresh expiry daily

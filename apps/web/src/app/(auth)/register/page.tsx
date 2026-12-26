@@ -19,6 +19,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { useLanguage } from "@/lib/i18n/language-provider";
+import { describeOAuthError } from "@/lib/oauth-errors";
 import { zodFieldErrors } from "@/lib/validation";
 
 export default function RegisterPage() {
@@ -30,18 +32,24 @@ export default function RegisterPage() {
 }
 
 function RegisterForm() {
+  const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { signUp } = useAuth();
 
   const nextPath = searchParams.get("next") || "/dashboard";
+  // Better Auth redirects back here with `?error=<code>` when the Google
+  // round-trip fails (cancelled consent, expired state, provider misconfigured).
+  const oauthError = searchParams.get("error");
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(
+    oauthError ? describeOAuthError(oauthError) : null,
+  );
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -49,9 +57,9 @@ function RegisterForm() {
     setFormError(null);
 
     const confirmError = !confirmPassword
-      ? "Please confirm your password."
+      ? t("auth.register.confirmMissing")
       : confirmPassword !== password
-        ? "Passwords do not match."
+        ? t("auth.register.confirmMismatch")
         : undefined;
 
     const parsed = registerSchema.safeParse({ name, email, password });
@@ -69,12 +77,12 @@ function RegisterForm() {
     setPending(true);
     try {
       await signUp(parsed.data);
-      toast.success("Account created — welcome to CaterPro!");
+      toast.success(t("auth.register.toast"));
       router.replace(nextPath);
       router.refresh();
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "Registration failed. Please try again.",
+        error instanceof Error ? error.message : t("auth.register.error"),
       );
     } finally {
       setPending(false);
@@ -84,56 +92,53 @@ function RegisterForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-2xl font-bold">Create your account</CardTitle>
-        <CardDescription>
-          New accounts start with the Customer role. Managers and admins are promoted by an
-          administrator.
-        </CardDescription>
+        <CardTitle className="text-2xl font-bold">{t("auth.register.title")}</CardTitle>
+        <CardDescription>{t("auth.register.description")}</CardDescription>
       </CardHeader>
 
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {formError ? (
             <Alert variant="destructive">
-              <AlertTitle>Registration failed</AlertTitle>
+              <AlertTitle>{t("auth.register.alertTitle")}</AlertTitle>
               <AlertDescription>{formError}</AlertDescription>
             </Alert>
           ) : null}
 
           <FormField
-            label="Full name"
+            label={t("auth.register.fullName")}
             value={name}
             onChange={setName}
             error={fieldErrors.name}
-            placeholder="Aisha Rahman"
+            placeholder={t("auth.register.namePlaceholder")}
             autoComplete="name"
             disabled={pending}
           />
 
           <FormField
-            label="Email"
+            label={t("auth.email")}
             type="email"
             value={email}
             onChange={setEmail}
             error={fieldErrors.email}
-            placeholder="you@example.com"
+            placeholder={t("auth.emailPlaceholder")}
             autoComplete="email"
             disabled={pending}
           />
 
           <FormField
-            label="Password"
+            label={t("auth.password")}
             type="password"
             value={password}
             onChange={setPassword}
             error={fieldErrors.password}
-            placeholder="At least 8 characters"
+            placeholder={t("auth.register.passwordPlaceholder")}
             autoComplete="new-password"
             disabled={pending}
           />
 
           <FormField
-            label="Confirm password"
+            label={t("auth.register.confirmPassword")}
             type="password"
             value={confirmPassword}
             onChange={setConfirmPassword}
@@ -148,21 +153,21 @@ function RegisterForm() {
             disabled={pending}
           >
             {pending ? <Spinner /> : null}
-            {pending ? "Creating account…" : "Create account"}
+            {pending ? t("auth.register.submitPending") : t("auth.register.submit")}
           </Button>
         </form>
 
         <div className="mt-3">
-          <GoogleSignInButton disabled={pending} />
+          <GoogleSignInButton callbackURL={nextPath} disabled={pending} />
         </div>
 
         <p className="mt-5 text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
+          {t("auth.register.haveAccount")}{" "}
           <Link
             href="/login"
             className="font-semibold text-[#509101] underline-offset-4 hover:underline"
           >
-            Sign in
+            {t("auth.register.signInLink")}
           </Link>
         </p>
       </CardContent>

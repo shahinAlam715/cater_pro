@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 /** Wire shape of `POST /api/v1/bookings/:id/pay/verify` (server-priced). */
 type VerifyResult = {
@@ -26,7 +27,7 @@ const money = (value: number): string => value.toLocaleString("en-US");
 const primaryButtonClass =
   "inline-flex items-center justify-center gap-2 rounded-lg bg-[#509101] px-6 py-3 font-heading text-[15px] font-semibold text-white transition-colors hover:bg-[#457f01]";
 const secondaryButtonClass =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-[#eaeaea] px-6 py-3 font-heading text-[15px] font-semibold text-[#0a0a0a] transition-colors hover:bg-[#f9f9f9]";
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-line px-6 py-3 font-heading text-[15px] font-semibold text-ink transition-colors hover:bg-surface-2";
 
 /**
  * Result panel for `/payment/success` — runs the server-side verification of
@@ -35,6 +36,7 @@ const secondaryButtonClass =
  * same single payment record.
  */
 export function PaymentSuccess() {
+  const { t } = useLanguage();
   const [state, setState] = useState<ResultState>({ status: "verifying" });
   const [attempt, setAttempt] = useState(0);
   const reduceMotion = useReducedMotion();
@@ -77,11 +79,13 @@ export function PaymentSuccess() {
         const incomplete = !(sessionId && bookingId);
         setState({
           status: "error",
+          // Stored as a translation key (or a raw server message, which `t`
+          // passes through unchanged) and translated at render time.
           message: incomplete
-            ? "This payment confirmation link is incomplete."
+            ? "shop.pay.error.incomplete"
             : error instanceof ApiError
               ? error.message
-              : "The payment could not be confirmed. Please try again.",
+              : "shop.pay.error.generic",
           retryable: !incomplete,
         });
       });
@@ -101,8 +105,8 @@ export function PaymentSuccess() {
     return (
       <div className="flex flex-col items-center gap-4 py-10 text-center" aria-busy="true">
         <Spinner className="size-8 text-[#509101]" />
-        <p className="font-heading text-[15px] text-[#666666]">
-          Confirming your payment with Stripe…
+        <p className="font-heading text-[15px] text-ink-2">
+          {t("shop.pay.verifying")}
         </p>
       </div>
     );
@@ -117,26 +121,26 @@ export function PaymentSuccess() {
         >
           <CheckCircle2 className="size-8 text-[#509101]" aria-hidden="true" />
         </motion.span>
-        <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a]">
-          Payment successful!
+        <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-ink">
+          {t("shop.pay.success.title")}
         </h1>
-        <p className="font-heading text-[15px] leading-[1.6] text-[#666666]">
-          ৳{money(state.amount)} received — your booking is fully paid.
+        <p className="font-heading text-[15px] leading-[1.6] text-ink-2">
+          ৳{money(state.amount)} {t("shop.pay.received")}
         </p>
-        <p className="rounded-lg bg-[#f9f9f9] px-4 py-2 font-mono text-[13px] text-[#6b7280]">
-          Transaction {state.transactionId}
+        <p className="rounded-lg bg-surface-2 px-4 py-2 font-mono text-[13px] text-ink-2">
+          {t("shop.pay.transaction")} {state.transactionId}
         </p>
 
         <div className="mt-3 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
           <Link href="/dashboard#mybookings" className={primaryButtonClass}>
             <ListChecks className="size-4" aria-hidden="true" />
-            View My Bookings
+            {t("shop.pay.view-bookings")}
           </Link>
           <Link
             href={`/dashboard/customer/bookings/${state.bookingId}`}
             className={secondaryButtonClass}
           >
-            View booking details
+            {t("shop.pay.view-details")}
           </Link>
         </div>
       </div>
@@ -151,21 +155,21 @@ export function PaymentSuccess() {
       >
         <XCircle className="size-8 text-[#dc2626]" aria-hidden="true" />
       </motion.span>
-      <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a]">
-        Payment not confirmed
+      <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-ink">
+        {t("shop.pay.error.title")}
       </h1>
-      <p className="max-w-sm font-heading text-[15px] leading-[1.6] text-[#666666]">
-        {state.message}
+      <p className="max-w-sm font-heading text-[15px] leading-[1.6] text-ink-2">
+        {t(state.message)}
       </p>
 
       <div className="mt-3 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
         <Link href="/dashboard#mybookings" className={primaryButtonClass}>
           <ListChecks className="size-4" aria-hidden="true" />
-          View My Bookings
+          {t("shop.pay.view-bookings")}
         </Link>
         {state.retryable ? (
           <button type="button" onClick={retry} className={secondaryButtonClass}>
-            Try again
+            {t("shop.pay.retry")}
           </button>
         ) : null}
       </div>

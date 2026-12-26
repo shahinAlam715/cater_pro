@@ -18,6 +18,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { useLanguage } from "@/lib/i18n/language-provider";
+import { describeOAuthError } from "@/lib/oauth-errors";
 import { zodFieldErrors } from "@/lib/validation";
 
 export default function LoginPage() {
@@ -29,16 +31,22 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
+  const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { signIn } = useAuth();
 
   const nextPath = searchParams.get("next") || "/dashboard";
+  // Better Auth redirects back here with `?error=<code>` when the Google
+  // round-trip fails (cancelled consent, expired state, provider misconfigured).
+  const oauthError = searchParams.get("error");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(
+    oauthError ? describeOAuthError(oauthError) : null,
+  );
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -55,11 +63,13 @@ function LoginForm() {
     setPending(true);
     try {
       await signIn(parsed.data);
-      toast.success("Welcome back!");
+      toast.success(t("auth.login.welcomeToast"));
       router.replace(nextPath);
       router.refresh();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Sign-in failed. Please try again.");
+      setFormError(
+        error instanceof Error ? error.message : t("auth.login.error"),
+      );
     } finally {
       setPending(false);
     }
@@ -68,31 +78,31 @@ function LoginForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
+        <CardTitle className="text-2xl font-bold">{t("auth.login.title")}</CardTitle>
       </CardHeader>
 
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {formError ? (
             <Alert variant="destructive">
-              <AlertTitle>Sign-in failed</AlertTitle>
+              <AlertTitle>{t("auth.login.alertTitle")}</AlertTitle>
               <AlertDescription>{formError}</AlertDescription>
             </Alert>
           ) : null}
 
           <FormField
-            label="Email"
+            label={t("auth.email")}
             type="email"
             value={email}
             onChange={setEmail}
             error={fieldErrors.email}
-            placeholder="you@example.com"
+            placeholder={t("auth.emailPlaceholder")}
             autoComplete="email"
             disabled={pending}
           />
 
           <FormField
-            label="Password"
+            label={t("auth.password")}
             type="password"
             value={password}
             onChange={setPassword}
@@ -107,21 +117,21 @@ function LoginForm() {
             disabled={pending}
           >
             {pending ? <Spinner /> : null}
-            {pending ? "Signing in…" : "Login"}
+            {pending ? t("auth.login.submitPending") : t("auth.login.submit")}
           </Button>
         </form>
 
         <div className="mt-3">
-          <GoogleSignInButton disabled={pending} />
+          <GoogleSignInButton callbackURL={nextPath} disabled={pending} />
         </div>
 
         <p className="mt-5 text-center text-sm text-muted-foreground">
-          No account?{" "}
+          {t("auth.login.noAccount")}{" "}
           <Link
             href="/register"
             className="font-semibold text-[#509101] underline-offset-4 hover:underline"
           >
-            Register
+            {t("auth.login.registerLink")}
           </Link>
         </p>
       </CardContent>

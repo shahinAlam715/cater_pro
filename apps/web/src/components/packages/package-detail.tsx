@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { menuItemImage } from "@/components/packages/menu-images";
 import { ApiError, api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 type DetailState =
   | { status: "loading" }
@@ -26,9 +27,10 @@ type DetailState =
 const backLinkClass =
   "inline-flex items-center gap-1.5 font-heading text-[14px] font-semibold text-[#509101] transition-colors hover:text-[#457f01]";
 
-const sectionHeadingClass = "font-heading text-[22px] font-bold leading-[1.3] text-[#0a0a0a] sm:text-[24px]";
+const sectionHeadingClass = "font-heading text-[22px] font-bold leading-[1.3] text-ink sm:text-[24px]";
 
 export function PackageDetail() {
+  const { t } = useLanguage();
   const params = useParams<{ id: string }>();
   const id = params.id;
 
@@ -62,29 +64,29 @@ export function PackageDetail() {
   const backLink = (
     <Link href="/packages" className={backLinkClass}>
       <ArrowLeft className="size-4" aria-hidden="true" />
-      All Catering Packages
+      {t("shop.pkg.all.title")}
     </Link>
   );
 
   if (state.status === "loading") {
     return (
       <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 lg:px-12" aria-busy="true">
-        <Skeleton className="h-4 w-44 bg-[#e6e6e6]" />
+        <Skeleton className="h-4 w-44 bg-skeleton" />
         <div className="mt-6 grid gap-8 lg:grid-cols-2">
-          <Skeleton className="aspect-[4/3] w-full rounded-2xl bg-[#e6e6e6]" />
+          <Skeleton className="aspect-[4/3] w-full rounded-2xl bg-skeleton" />
           <div className="space-y-4">
-            <Skeleton className="h-9 w-3/4 bg-[#e6e6e6]" />
-            <Skeleton className="h-4 w-full bg-[#e6e6e6]" />
-            <Skeleton className="h-4 w-5/6 bg-[#e6e6e6]" />
-            <Skeleton className="h-6 w-52 bg-[#e6e6e6]" />
-            <Skeleton className="h-28 w-full rounded-xl bg-[#e6e6e6]" />
-            <Skeleton className="h-12 w-56 rounded-lg bg-[#e6e6e6]" />
+            <Skeleton className="h-9 w-3/4 bg-skeleton" />
+            <Skeleton className="h-4 w-full bg-skeleton" />
+            <Skeleton className="h-4 w-5/6 bg-skeleton" />
+            <Skeleton className="h-6 w-52 bg-skeleton" />
+            <Skeleton className="h-28 w-full rounded-xl bg-skeleton" />
+            <Skeleton className="h-12 w-56 rounded-lg bg-skeleton" />
           </div>
         </div>
-        <Skeleton className="mt-12 h-8 w-48 bg-[#e6e6e6]" />
+        <Skeleton className="mt-12 h-8 w-48 bg-skeleton" />
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="aspect-[3/2] w-full rounded-2xl bg-[#e6e6e6]" />
+            <Skeleton key={index} className="aspect-[3/2] w-full rounded-2xl bg-skeleton" />
           ))}
         </div>
       </div>
@@ -98,14 +100,14 @@ export function PackageDetail() {
         <div className="mt-6">
           <EmptyState
             icon={UtensilsCrossed}
-            title="Package not found"
-            description="This catering package doesn't exist or is no longer available."
+            title={t("shop.pkg.notfound.title")}
+            description={t("shop.pkg.notfound.desc")}
             action={
               <Link
                 href="/packages"
                 className="inline-block rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
               >
-                Browse all packages
+                {t("shop.pkg.notfound.browse")}
               </Link>
             }
           />
@@ -121,8 +123,8 @@ export function PackageDetail() {
         <div className="mt-6">
           <EmptyState
             icon={WifiOff}
-            title="Couldn't load this package"
-            description="The server didn't respond. Check that the API is running, then try again."
+            title={t("shop.pkg.error.load-title")}
+            description={t("shop.pkg.error.desc")}
             action={
               <button
                 type="button"
@@ -133,7 +135,7 @@ export function PackageDetail() {
                 className="inline-flex items-center gap-2 rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
               >
                 <WifiOff className="size-4" aria-hidden="true" />
-                Try again
+                {t("shop.pkg.retry")}
               </button>
             }
           />
@@ -143,7 +145,7 @@ export function PackageDetail() {
   }
 
   const { pkg, manager } = state;
-  const businessName = manager?.businessName ?? manager?.name ?? "Catering partner";
+  const businessName = manager?.businessName ?? manager?.name ?? t("shop.pkg.partner");
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 lg:px-12">
@@ -165,29 +167,30 @@ export function PackageDetail() {
               <UtensilsCrossed className="size-12 text-[#509101]" aria-hidden="true" />
             </span>
           )}
-          <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 font-heading text-[12px] font-semibold leading-[1.6] text-[#457f01]">
+          <span className="absolute left-3 top-3 rounded-full bg-surface/95 px-3 py-1 font-heading text-[12px] font-semibold leading-[1.6] text-[#457f01]">
             {pkg.category}
           </span>
         </div>
 
         <div>
-          <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-[#0a0a0a] sm:text-[32px]">
+          <h1 className="font-heading text-[26px] font-bold leading-[1.2] text-ink sm:text-[32px]">
             {pkg.name}
           </h1>
 
-          <p className="mt-3 font-heading text-[15px] leading-[1.6] text-[#666666]">
+          <p className="mt-3 font-heading text-[15px] leading-[1.6] text-ink-2">
             {pkg.description}
           </p>
 
-          <p className="mt-4 font-heading text-[20px] font-semibold leading-[1.3] text-[#0a0a0a]">
+          <p className="mt-4 font-heading text-[20px] font-semibold leading-[1.3] text-ink">
             <span className="text-[#509101]">৳{pkg.pricePerPerson}</span>{" "}
-            <span className="text-[14px] font-medium text-[#666666]">
-              per person · min {pkg.minimumGuests} guests
+            <span className="text-[14px] font-medium text-ink-2">
+              {t("shop.pkg.per-person")} · {t("shop.pkg.min")} {pkg.minimumGuests}{" "}
+              {t("shop.pkg.guests")}
             </span>
           </p>
 
           {/* Catering Manager / business information */}
-          <div className="mt-5 rounded-xl border border-[#eaeaea] bg-[#f9f9f9] p-4">
+          <div className="mt-5 rounded-xl border border-line bg-surface-2 p-4">
             <div className="flex items-center gap-3">
               <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-[#e6eddd]">
                 {manager?.businessImage ? (
@@ -205,24 +208,24 @@ export function PackageDetail() {
                 )}
               </div>
               <div className="min-w-0">
-                <p className="truncate font-heading text-[15px] font-semibold text-[#0a0a0a]">
+                <p className="truncate font-heading text-[15px] font-semibold text-ink">
                   {businessName}
                 </p>
-                <p className="text-[13px] text-[#666666]">
-                  Catering Manager
+                <p className="text-[13px] text-ink-2">
+                  {t("role.manager")}
                   {manager?.address ? ` · ${manager.address}` : ""}
                 </p>
               </div>
             </div>
 
             {manager?.businessDescription ? (
-              <p className="mt-3 font-heading text-[14px] leading-[1.5] text-[#666666]">
+              <p className="mt-3 font-heading text-[14px] leading-[1.5] text-ink-2">
                 {manager.businessDescription}
               </p>
             ) : null}
 
             {manager?.phone ? (
-              <p className="mt-2 flex items-center gap-2 font-heading text-[14px] font-medium text-[#5c5c5c]">
+              <p className="mt-2 flex items-center gap-2 font-heading text-[14px] font-medium text-ink-2">
                 <Phone className="size-4 text-[#509101]" aria-hidden="true" />
                 {manager.phone}
               </p>
@@ -233,25 +236,25 @@ export function PackageDetail() {
             href={`/packages/${pkg._id}/book`}
             className="mt-5 block w-full rounded-lg bg-[#509101] py-3.5 text-center font-heading text-[15px] font-semibold text-white transition-colors hover:bg-[#457f01] sm:w-auto sm:px-10"
           >
-            Book This Package
+            {t("shop.pkg.book-cta")}
           </Link>
         </div>
       </div>
 
       {/* Complete menu */}
       <section className="mt-12">
-        <h2 className={sectionHeadingClass}>Included menu</h2>
+        <h2 className={sectionHeadingClass}>{t("shop.pkg.menu.title")}</h2>
 
         {pkg.menuItems.length === 0 ? (
-          <p className="mt-4 font-heading text-[14px] text-[#666666]">
-            No menu items are listed for this package yet.
+          <p className="mt-4 font-heading text-[14px] text-ink-2">
+            {t("shop.pkg.menu.empty")}
           </p>
         ) : (
           <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pkg.menuItems.map((item, index) => (
               <article
                 key={`${item.name}-${index}`}
-                className="overflow-hidden rounded-2xl bg-[#f3f3f3]"
+                className="overflow-hidden rounded-2xl bg-surface-3"
               >
                 <div className="relative aspect-[3/2] w-full bg-[#e6eddd]">
                   <Image
@@ -265,14 +268,14 @@ export function PackageDetail() {
 
                 <div className="p-3.5">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-heading text-[15px] font-semibold leading-[1.3] text-[#0a0a0a]">
+                    <h3 className="font-heading text-[15px] font-semibold leading-[1.3] text-ink">
                       {item.name}
                     </h3>
                     <span className="shrink-0 rounded-full bg-[#e6eddd] px-2.5 py-0.5 font-heading text-[12px] font-semibold leading-[1.6] text-[#457f01]">
                       {item.category}
                     </span>
                   </div>
-                  <p className="mt-1.5 line-clamp-3 font-heading text-[13px] leading-[1.5] text-[#666666]">
+                  <p className="mt-1.5 line-clamp-3 font-heading text-[13px] leading-[1.5] text-ink-2">
                     {item.description}
                   </p>
                 </div>
@@ -285,8 +288,8 @@ export function PackageDetail() {
       {/* Additional package information */}
       {pkg.additionalInformation ? (
         <section className="mt-10">
-          <h2 className={sectionHeadingClass}>Additional information</h2>
-          <p className="mt-4 rounded-xl border border-[#eaeaea] bg-[#f9f9f9] p-4 font-heading text-[14px] leading-[1.6] text-[#5c5c5c]">
+          <h2 className={sectionHeadingClass}>{t("shop.pkg.additional")}</h2>
+          <p className="mt-4 rounded-xl border border-line bg-surface-2 p-4 font-heading text-[14px] leading-[1.6] text-ink-2">
             {pkg.additionalInformation}
           </p>
         </section>

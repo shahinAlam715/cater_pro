@@ -15,17 +15,21 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PackageCard, PackageCardSkeleton } from "@/components/packages/package-card";
 import { Stagger, StaggerItem } from "@/components/anim/stagger";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 /** Cards per page — 2 rows of 4 on desktop, matching the design mockup. */
 const PAGE_SIZE = 8;
 
-/** Preset price ranges mapped to the API's minPrice/maxPrice. */
+/**
+ * Preset price ranges mapped to the API's minPrice/maxPrice. `label` holds a
+ * translation key (rendered through `t()` in the component below).
+ */
 const PRICE_RANGES: Record<string, { label: string; min?: number; max?: number }> = {
-  "": { label: "Price range" },
-  "under-500": { label: "Under ৳500", max: 499 },
-  "500-999": { label: "৳500 – ৳999", min: 500, max: 999 },
-  "1000-1999": { label: "৳1000 – ৳1999", min: 1000, max: 1999 },
-  "2000-plus": { label: "৳2000+", min: 2000 },
+  "": { label: "shop.pkg.range.all" },
+  "under-500": { label: "shop.pkg.range.under-500", max: 499 },
+  "500-999": { label: "shop.pkg.range.500-999", min: 500, max: 999 },
+  "1000-1999": { label: "shop.pkg.range.1000-1999", min: 1000, max: 1999 },
+  "2000-plus": { label: "shop.pkg.range.2000-plus", min: 2000 },
 };
 
 type BrowserState =
@@ -34,9 +38,10 @@ type BrowserState =
   | { status: "ready"; result: PaginatedResponse<CateringPackage> };
 
 const selectClass =
-  "h-11 cursor-pointer rounded-lg border border-[#eaeaea] bg-white px-3 font-heading text-[14px] font-medium text-[#050505] transition-colors focus:border-[#509101] focus:outline-none";
+  "h-11 cursor-pointer rounded-lg border border-line bg-surface px-3 font-heading text-[14px] font-medium text-ink transition-colors focus:border-[#509101] focus:outline-none";
 
 export function PackagesBrowser() {
+  const { t } = useLanguage();
   // Search box value vs. the debounced value that actually hits the API.
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -152,24 +157,24 @@ export function PackagesBrowser() {
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 lg:px-12">
-      <h1 className="font-heading text-[26px] font-bold leading-[1.26] text-[#0a0a0a] sm:text-[32px]">
-        All Catering Packages
+      <h1 className="font-heading text-[26px] font-bold leading-[1.26] text-ink sm:text-[32px]">
+        {t("shop.pkg.all.title")}
       </h1>
 
       {/* Search · category · price · sort · clear */}
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative w-full sm:min-w-[240px] sm:flex-1">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#999999]"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3"
             aria-hidden="true"
           />
           <input
             type="search"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search by package name"
-            aria-label="Search by package name"
-            className="h-11 w-full rounded-lg border border-[#eaeaea] bg-white pl-9 pr-3 font-heading text-[14px] text-[#050505] placeholder:text-[#999999] focus:border-[#509101] focus:outline-none"
+            placeholder={t("shop.pkg.search")}
+            aria-label={t("shop.pkg.search")}
+            className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 font-heading text-[14px] text-ink placeholder:text-ink-3 focus:border-[#509101] focus:outline-none"
           />
         </div>
 
@@ -180,10 +185,10 @@ export function PackagesBrowser() {
             setCategory(event.target.value);
             setPage(1);
           }}
-          aria-label="Filter by catering category"
+          aria-label={t("shop.pkg.filter.category")}
           className={`${selectClass} w-full sm:w-auto`}
         >
-          <option value="">All categories</option>
+          <option value="">{t("shop.pkg.filter.all-categories")}</option>
           {catOptions.map((value) => (
             <option key={value} value={value}>
               {value}
@@ -198,12 +203,12 @@ export function PackagesBrowser() {
             setRange(event.target.value);
             setPage(1);
           }}
-          aria-label="Filter by price range"
+          aria-label={t("shop.pkg.filter.price")}
           className={`${selectClass} w-full sm:w-auto`}
         >
           {Object.entries(PRICE_RANGES).map(([value, { label }]) => (
             <option key={value} value={value}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -215,32 +220,32 @@ export function PackagesBrowser() {
             setSort(event.target.value as PackageSort);
             setPage(1);
           }}
-          aria-label="Sort packages by price"
+          aria-label={t("shop.pkg.filter.sort")}
           className={`${selectClass} w-full sm:w-auto`}
         >
-          <option value="price_asc">Price: Low to High</option>
-          <option value="price_desc">Price: High to Low</option>
+          <option value="price_asc">{t("shop.pkg.sort.asc")}</option>
+          <option value="price_desc">{t("shop.pkg.sort.desc")}</option>
         </select>
 
         <button
           type="button"
           onClick={clearFilters}
           disabled={isPristine && state.status !== "error"}
-          className="h-11 w-full rounded-lg border border-[#eaeaea] bg-white px-4 font-heading text-[14px] font-semibold text-[#050505] transition-colors hover:bg-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+          className="h-11 w-full rounded-lg border border-line bg-surface px-4 font-heading text-[14px] font-semibold text-ink transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
         >
-          Clear filters
+          {t("shop.pkg.filter.clear")}
         </button>
       </div>
 
       {/* Total number of packages matching the current filters */}
       <p
-        className="mt-4 min-h-5 font-heading text-[14px] font-medium text-[#666666]"
+        className="mt-4 min-h-5 font-heading text-[14px] font-medium text-ink-2"
         aria-live="polite"
       >
         {state.status === "ready"
-          ? `${total} ${total === 1 ? "package" : "packages"} available`
+          ? `${total} ${total === 1 ? t("shop.pkg.count.one") : t("shop.pkg.count.other")}`
           : state.status === "loading"
-            ? "Loading packages…"
+            ? t("shop.pkg.loading")
             : ""}
       </p>
 
@@ -248,7 +253,7 @@ export function PackagesBrowser() {
         <div
           className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
           aria-busy="true"
-          aria-label="Loading packages"
+          aria-label={t("shop.pkg.loading")}
         >
           {Array.from({ length: PAGE_SIZE }).map((_, index) => (
             <PackageCardSkeleton key={index} />
@@ -260,8 +265,8 @@ export function PackagesBrowser() {
         <div className="mt-3">
           <EmptyState
             icon={WifiOff}
-            title="Couldn't load packages"
-            description="The server didn't respond. Check that the API is running, then try again."
+            title={t("shop.pkg.error.list-title")}
+            description={t("shop.pkg.error.desc")}
             action={
               <button
                 type="button"
@@ -272,7 +277,7 @@ export function PackagesBrowser() {
                 className="inline-flex items-center gap-2 rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
               >
                 <RotateCcw className="size-4" aria-hidden="true" />
-                Try again
+                {t("shop.pkg.retry")}
               </button>
             }
           />
@@ -283,11 +288,11 @@ export function PackagesBrowser() {
         <div className="mt-3">
           <EmptyState
             icon={PackageOpen}
-            title={isPristine ? "No packages yet" : "No packages match your filters"}
+            title={
+              isPristine ? t("shop.pkg.empty.pristine-title") : t("shop.pkg.empty.filtered-title")
+            }
             description={
-              isPristine
-                ? "Catering packages will appear here as soon as managers publish them."
-                : "Try a different search, price range, or category."
+              isPristine ? t("shop.pkg.empty.pristine-desc") : t("shop.pkg.empty.filtered-desc")
             }
             action={
               isPristine ? undefined : (
@@ -297,7 +302,7 @@ export function PackagesBrowser() {
                   className="inline-flex items-center gap-2 rounded-lg bg-[#509101] px-5 py-2 font-heading text-[14px] font-semibold text-white transition-colors hover:bg-[#457f01]"
                 >
                   <RotateCcw className="size-4" aria-hidden="true" />
-                  Clear filters
+                  {t("shop.pkg.filter.clear")}
                 </button>
               )
             }
@@ -318,15 +323,15 @@ export function PackagesBrowser() {
           {result && result.totalPages > 1 && (
             <nav
               className="mt-8 flex flex-wrap items-center justify-center gap-2"
-              aria-label="Pagination"
+              aria-label={t("shop.pkg.pagination.label")}
             >
               <button
                 type="button"
                 onClick={() => goToPage(page - 1)}
                 disabled={page <= 1}
-                className="rounded-lg border border-[#eaeaea] bg-white px-4 py-2 font-heading text-[14px] font-semibold text-[#050505] transition-colors hover:bg-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-lg border border-line bg-surface px-4 py-2 font-heading text-[14px] font-semibold text-ink transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Prev
+                {t("shop.pkg.pagination.prev")}
               </button>
 
               {Array.from({ length: result.totalPages }, (_, index) => index + 1).map((number) => (
@@ -338,7 +343,7 @@ export function PackagesBrowser() {
                   className={
                     number === page
                       ? "size-10 rounded-lg bg-[#509101] font-heading text-[14px] font-semibold text-white"
-                      : "size-10 rounded-lg border border-[#eaeaea] bg-white font-heading text-[14px] font-semibold text-[#050505] transition-colors hover:bg-[#f5f5f5]"
+                      : "size-10 rounded-lg border border-line bg-surface font-heading text-[14px] font-semibold text-ink transition-colors hover:bg-surface-hover"
                   }
                 >
                   {number}
@@ -349,9 +354,9 @@ export function PackagesBrowser() {
                 type="button"
                 onClick={() => goToPage(page + 1)}
                 disabled={page >= result.totalPages}
-                className="rounded-lg border border-[#eaeaea] bg-white px-4 py-2 font-heading text-[14px] font-semibold text-[#050505] transition-colors hover:bg-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-lg border border-line bg-surface px-4 py-2 font-heading text-[14px] font-semibold text-ink transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Next
+                {t("shop.pkg.pagination.next")}
               </button>
             </nav>
           )}

@@ -13,7 +13,7 @@ export function Logo({ className, href = "/" }: LogoProps) {
     <Link
       href={href}
       className={cn(
-        "font-heading text-[26px] font-bold leading-none text-[#0a0a0a]",
+        "font-heading text-[26px] font-bold leading-none text-ink",
         className,
       )}
     >

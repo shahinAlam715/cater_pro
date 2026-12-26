@@ -5,6 +5,7 @@ import { ChefHat, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { useLanguage } from "@/lib/i18n/language-provider";
 import { ChatConversation } from "./chat-panel";
 
 /**
@@ -21,6 +22,7 @@ import { ChatConversation } from "./chat-panel";
  * `prefers-reduced-motion`.
  */
 export function ChatWidget() {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const reduceMotion = useReducedMotion();
@@ -49,43 +51,43 @@ export function ChatWidget() {
           <motion.div
             key="window"
             role="dialog"
-            aria-label="CaterPro Assistant chat"
+            aria-label={t("chat.widget.dialogAria")}
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 16 }}
             animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 10 }}
             transition={spring}
             style={{ transformOrigin: "bottom right" }}
-            className="flex h-[min(72vh,560px)] w-[min(92vw,380px)] flex-col overflow-hidden rounded-2xl border border-[#eaeaea] bg-white shadow-[0_16px_48px_rgba(0,0,0,0.2)]"
+            className="flex h-[min(72vh,560px)] w-[min(92vw,380px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_16px_48px_rgba(0,0,0,0.2)]"
           >
             {/* Header */}
             <div className="flex shrink-0 items-center gap-3 bg-[#509101] px-4 py-3">
               <span
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15"
+                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface/15"
                 aria-hidden="true"
               >
                 <ChefHat className="size-5 text-white" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-heading text-[15px] font-semibold leading-tight text-white">
-                  CaterPro Assistant
+                  {t("chat.brand")}
                 </p>
                 <p className="flex items-center gap-1.5 font-heading text-[12px] text-white/85">
                   <span className="size-1.5 rounded-full bg-[#bbf7d0]" aria-hidden="true" />
-                  Online · replies from live package data
+                  {t("chat.widget.status")}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close chat"
-                className="rounded-lg p-1.5 text-white/85 transition-colors hover:bg-white/15 hover:text-white"
+                aria-label={t("chat.widget.closeAria")}
+                className="rounded-lg p-1.5 text-white/85 transition-colors hover:bg-surface/15 hover:text-white"
               >
                 <X className="size-5" />
               </button>
             </div>
 
             {/* Body — the shared conversation */}
-            <div className="flex min-h-0 flex-1 flex-col bg-[#f9f9f9] p-3">
+            <div className="flex min-h-0 flex-1 flex-col bg-surface-2 p-3">
               <ChatConversation variant="widget" />
             </div>
           </motion.div>
@@ -112,9 +114,9 @@ export function ChatWidget() {
                   ? { duration: 0 }
                   : { type: "spring", stiffness: 320, damping: 24, delay: 0.4 }
               }
-              className="max-w-[230px] rounded-2xl rounded-br-sm border border-[#eaeaea] bg-white px-4 py-2.5 text-left font-heading text-[14px] font-semibold leading-snug text-[#0a0a0a] shadow-[0_8px_24px_rgba(0,0,0,0.14)] transition-colors hover:bg-[#f4f8ee]"
+              className="max-w-[230px] rounded-2xl rounded-br-sm border border-line bg-surface px-4 py-2.5 text-left font-heading text-[14px] font-semibold leading-snug text-ink shadow-[0_8px_24px_rgba(0,0,0,0.14)] transition-colors hover:bg-surface-brand"
             >
-              How can I help you?
+              {t("chat.widget.greeting")}
             </motion.button>
           )}
         </AnimatePresence>
@@ -122,7 +124,9 @@ export function ChatWidget() {
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
-          aria-label={open ? "Close CaterPro Assistant" : "Open CaterPro Assistant"}
+          aria-label={
+            open ? t("chat.widget.closeFullAria") : t("chat.widget.openAria")
+          }
           className="flex size-14 shrink-0 items-center justify-center rounded-full bg-[#509101] text-white shadow-[0_8px_24px_rgba(0,0,0,0.24)] transition-transform hover:scale-105 active:scale-95 motion-reduce:hover:scale-100"
         >
           <AnimatePresence mode="wait" initial={false}>

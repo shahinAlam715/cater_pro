@@ -18,6 +18,20 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  /* Semantic surfaces/text/borders — the light⇄dark theme vocabulary.
+     Components use these instead of hardcoded hexes so one class flips. */
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-brand: var(--surface-brand);
+  --color-skeleton: var(--skeleton);
+  --color-track: var(--track);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-hover: var(--ink-hover);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -49,6 +63,20 @@
 }
 
 :root {
+  color-scheme: light;
+  /* Semantic theme tokens (light). Keep in sync with `.dark` below. */
+  --surface: #ffffff;
+  --surface-2: #f9f9f9;
+  --surface-3: #f3f3f3;
+  --surface-hover: #f5f5f5;
+  --surface-brand: #f4f8ee;
+  --skeleton: #e6e6e6;
+  --track: #e5e7eb;
+  --line: #eaeaea;
+  --ink: #0a0a0a;
+  --ink-2: #5c5c5c;
+  --ink-3: #999999;
+  --ink-hover: #1f1f1f;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -84,6 +112,20 @@
 }
 
 .dark {
+  color-scheme: dark;
+  /* Semantic theme tokens (dark) — mirrors `:root`. */
+  --surface: #171717;
+  --surface-2: #1e1e1e;
+  --surface-3: #262626;
+  --surface-hover: #2e2e2e;
+  --surface-brand: #20291a;
+  --skeleton: #2b2b2b;
+  --track: #3a3a3a;
+  --line: rgb(255 255 255 / 10%);
+  --ink: #f5f5f5;
+  --ink-2: #a8a8a8;
+  --ink-3: #8a8a8a;
+  --ink-hover: #e0e0e0;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -127,4 +169,17 @@
   html {
     @apply font-sans;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Bangla font fallback — UNLAYERED on purpose: unlayered rules beat every
+   @layer (incl. Tailwind's utilities layer), so `font-heading`/`font-sans`
+   swap to Noto Sans Bengali whenever the document language is Bangla.
+   Geist/Outfit have no Bengali glyphs; this keeps headings consistent.
+--------------------------------------------------------------------------- */
+html[lang="bn"] body {
+  font-family: var(--font-bangla), var(--font-geist-sans), sans-serif;
+}
+html[lang="bn"] .font-heading {
+  font-family: var(--font-bangla), var(--font-outfit), sans-serif;
 }

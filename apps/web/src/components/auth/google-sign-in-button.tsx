@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+import { describeOAuthError } from "@/lib/oauth-errors";
 import { cn } from "@/lib/utils";
 
 /** The official Google "G" mark (4 colors) — no icon library needed. */
@@ -42,35 +45,61 @@ interface GoogleSignInButtonProps {
 }
 
 /**
- * "Continue with Google" — UI and Better Auth structure only.
+ * "Continue with Google" — starts Better Auth's OAuth redirect flow.
  *
- * When the API enables the Google provider (Better Auth `socialProviders` in
- * `apps/api/src/lib/auth.ts` + the Google client ID/secret in `apps/api/.env`),
- * replace the stub in `handleGoogleSignIn` with the real call:
+ * `authClient.signIn.social` POSTs `/api/auth/sign-in/social`, and the client's
+ * built-in redirect plugin navigates the browser to Google's consent screen.
+ * Google sends the user back to the API's `/api/auth/callback/google`, which
+ * creates the account (first time) or signs the existing one in, sets the
+ * session cookie and redirects to `callbackURL`.
  *
- *   await authClient.signIn.social({
- *     provider: "google",
- *     callbackURL: callbackURL ?? "/dashboard",
- *   });
- *
- * Until then the button honestly reports that the provider is not live yet —
- * same convention as the landing page newsletter toast.
+ * IMPORTANT: every URL handed to the server must be ABSOLUTE and point at this
+ * app. The auth server lives on its own origin (`NEXT_PUBLIC_API_URL`), so a
+ * relative `/dashboard` would resolve against the API after the round-trip and
+ * land on a 404 instead of the dashboard.
  */
 export function GoogleSignInButton({
   callbackURL = "/dashboard",
   disabled,
   className,
 }: GoogleSignInButtonProps) {
+  const [pending, setPending] = useState(false);
+
   async function handleGoogleSignIn() {
-    void callbackURL; // Reserved for authClient.signIn.social(...) once wired.
-    toast.message("Google sign-in is coming soon.");
+    if (pending) return;
+    setPending(true);
+
+    const here = window.location;
+    const absolute = (path: string) => new URL(path, here.origin).toString();
+
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: absolute(callbackURL),
+        // Land back on the page that started it (with any existing query)
+        // instead of the API's generic error page; the login/register pages
+        // turn `?error=<code>` into a readable message.
+        errorCallbackURL: absolute(here.pathname + here.search),
+      });
+
+      if (error) {
+        // Only reached when the request itself failed (provider not
+        // configured, untrusted callback URL, network…). On success the
+        // redirect plugin already set window.location.href to Google.
+        setPending(false);
+        toast.error(describeOAuthError(error.code));
+      }
+    } catch {
+      setPending(false);
+      toast.error(describeOAuthError(undefined));
+    }
   }
 
   return (
     <Button
       type="button"
       variant="outline"
-      disabled={disabled}
+      disabled={disabled || pending}
       onClick={handleGoogleSignIn}
       className={cn("h-10 w-full gap-2.5", className)}
     >

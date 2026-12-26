@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABELS, type UserProfile } from "@caterpro/shared";
+import { type UserProfile } from "@caterpro/shared";
 import { Camera, Loader2, Save } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -10,11 +10,12 @@ import { UserAvatar } from "@/components/auth/user-avatar";
 import { BusinessEditor } from "@/components/dashboard/business-editor";
 import { Section } from "@/components/dashboard/dashboard-parts";
 import { authClient } from "@/lib/auth-client";
+import { useLanguage } from "@/lib/i18n/language-provider";
 
 const inputClass =
-  "h-11 w-full rounded-lg border border-[#eaeaea] bg-white px-3 font-heading text-[15px] text-[#050505] placeholder:text-[#999999] focus:border-[#509101] focus:outline-none disabled:bg-[#f9f9f9] disabled:text-[#999999]";
+  "h-11 w-full rounded-lg border border-line bg-surface px-3 font-heading text-[15px] text-ink placeholder:text-ink-3 focus:border-[#509101] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
 
-const labelClass = "block font-heading text-[14px] font-semibold text-[#0a0a0a]";
+const labelClass = "block font-heading text-[14px] font-semibold text-ink";
 
 /** Loose phone pattern: digits with common separators, 7–20 chars. */
 const PHONE_PATTERN = /^[+0-9()\-\s]{7,20}$/;
@@ -31,6 +32,7 @@ const PHONE_PATTERN = /^[+0-9()\-\s]{7,20}$/;
  */
 export function ProfileEditor({ user }: { user: UserProfile }) {
   const { refresh } = useAuth();
+  const { t } = useLanguage();
 
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone ?? "");
@@ -59,17 +61,17 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
         | null;
 
       if (!response.ok || !body?.url) {
-        throw new Error(body?.error?.message ?? "The upload failed. Please try again.");
+        throw new Error(body?.error?.message ?? t("dash.profile.uploadFailed"));
       }
 
       const { error } = await authClient.updateUser({ image: body.url });
-      if (error) throw new Error(error.message || "Could not save the photo.");
+      if (error) throw new Error(error.message || t("dash.profile.photoSaveError"));
 
       setImage(body.url);
       await refresh();
-      toast.success("Profile photo updated.");
+      toast.success(t("dash.profile.photoUpdated"));
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "The upload failed.");
+      toast.error(cause instanceof Error ? cause.message : t("dash.profile.uploadFailedGeneric"));
     } finally {
       setUploading(false);
     }
@@ -83,13 +85,13 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
 
     let valid = true;
     if (trimmedName.length < 2) {
-      setNameError("Name must be at least 2 characters.");
+      setNameError(t("dash.profile.nameError"));
       valid = false;
     } else {
       setNameError("");
     }
     if (trimmedPhone && !PHONE_PATTERN.test(trimmedPhone)) {
-      setPhoneError("Enter a valid contact number (7–20 digits).");
+      setPhoneError(t("dash.profile.phoneError"));
       valid = false;
     } else {
       setPhoneError("");
@@ -103,12 +105,12 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
         phone: trimmedPhone,
       });
       if (error) {
-        throw new Error(error.message || "Could not save your profile.");
+        throw new Error(error.message || t("dash.profile.saveError"));
       }
       await refresh();
-      toast.success("Profile saved.");
+      toast.success(t("dash.profile.saved"));
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not save your profile.");
+      toast.error(cause instanceof Error ? cause.message : t("dash.profile.saveError"));
     } finally {
       setSaving(false);
     }
@@ -117,23 +119,29 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
   return (
     <Section
       id="profile"
-      title="Profile"
-      description="Your public account details — updated through your CaterPro account."
+      title={t("dash.profile.title")}
+      description={t("dash.profile.desc")}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         {/* Account facts */}
-        <div className="rounded-xl border border-[#eaeaea] bg-[#f9f9f9] p-4">
-          <p className="font-heading text-[13px] font-semibold text-[#666666]">Account</p>
+        <div className="rounded-xl border border-line bg-surface-2 p-4">
+          <p className="font-heading text-[13px] font-semibold text-ink-2">
+            {t("dash.profile.account")}
+          </p>
           <dl className="mt-3 space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <dt className="font-heading text-[14px] text-[#0a0a0a]">Role</dt>
+              <dt className="font-heading text-[14px] text-ink">
+                {t("dash.profile.roleLabel")}
+              </dt>
               <dd className="rounded-full bg-[#e6eddd] px-3 py-1 font-heading text-[13px] font-semibold text-[#457f01]">
-                {ROLE_LABELS[user.role]}
+                {t(`role.${user.role}`)}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <dt className="font-heading text-[14px] text-[#0a0a0a]">Member since</dt>
-              <dd className="font-heading text-[14px] font-semibold text-[#0a0a0a]">
+              <dt className="font-heading text-[14px] text-ink">
+                {t("dash.profile.memberSince")}
+              </dt>
+              <dd className="font-heading text-[14px] font-semibold text-ink">
                 {memberSince}
               </dd>
             </div>
@@ -141,13 +149,15 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
         </div>
 
         {/* Photo */}
-        <div className="rounded-xl border border-[#eaeaea] bg-[#f9f9f9] p-4">
-          <p className="font-heading text-[13px] font-semibold text-[#666666]">Photo</p>
+        <div className="rounded-xl border border-line bg-surface-2 p-4">
+          <p className="font-heading text-[13px] font-semibold text-ink-2">
+            {t("dash.profile.photo")}
+          </p>
           <div className="mt-3 flex items-center gap-4">
             <UserAvatar image={image} name={name || user.name} size="lg" />
             <div className="min-w-0">
-              <p className="truncate font-heading text-[14px] font-semibold text-[#0a0a0a]">
-                Profile image
+              <p className="truncate font-heading text-[14px] font-semibold text-ink">
+                {t("dash.profile.profileImage")}
               </p>
               <button
                 type="button"
@@ -158,17 +168,17 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
                 {uploading ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    Uploading…
+                    {t("dash.profile.uploading")}
                   </>
                 ) : (
                   <>
                     <Camera className="size-3.5" aria-hidden="true" />
-                    Change photo
+                    {t("dash.profile.changePhoto")}
                   </>
                 )}
               </button>
-              <p className="mt-0.5 font-heading text-[12px] text-[#999999]">
-                JPEG / PNG / WebP · max 5 MB
+              <p className="mt-0.5 font-heading text-[12px] text-ink-3">
+                {t("dash.profile.photoHint")}
               </p>
             </div>
           </div>
@@ -197,7 +207,7 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label htmlFor="profile-name" className={labelClass}>
-            Full name
+            {t("dash.profile.fullName")}
           </label>
           <input
             id="profile-name"
@@ -216,7 +226,7 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
 
         <div>
           <label htmlFor="profile-email" className={labelClass}>
-            Email
+            {t("dash.profile.email")}
           </label>
           <input
             id="profile-email"
@@ -227,14 +237,14 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
             className={`${inputClass} mt-2`}
             aria-describedby="profile-email-hint"
           />
-          <p id="profile-email-hint" className="mt-1 font-heading text-[12px] text-[#999999]">
-            Your sign-in email can&apos;t be changed here.
+          <p id="profile-email-hint" className="mt-1 font-heading text-[12px] text-ink-3">
+            {t("dash.profile.emailHint")}
           </p>
         </div>
 
         <div>
           <label htmlFor="profile-phone" className={labelClass}>
-            Contact number
+            {t("dash.profile.contactNumber")}
           </label>
           <input
             id="profile-phone"
@@ -263,7 +273,7 @@ export function ProfileEditor({ user }: { user: UserProfile }) {
           ) : (
             <Save className="size-4" aria-hidden="true" />
           )}
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? t("dash.profile.saving") : t("dash.profile.saveChanges")}
         </button>
         </form>
 

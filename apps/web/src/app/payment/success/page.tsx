@@ -22,7 +22,7 @@ export default function PaymentSuccessPage() {
       <Navbar />
 
       <main className="flex flex-1 items-center justify-center px-5 py-16">
-        <div className="w-full max-w-lg rounded-2xl border border-[#eaeaea] bg-white p-6 sm:p-8">
+        <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 sm:p-8">
           <PaymentSuccess />
         </div>
       </main>
